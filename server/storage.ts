@@ -1,38 +1,46 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { db } from "./db";
+import {
+  familyMembers,
+  type InsertFamilyMember,
+  type FamilyMember
+} from "@shared/schema";
+import { eq } from "drizzle-orm";
 
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  getMembers(): Promise<FamilyMember[]>;
+  getMember(id: number): Promise<FamilyMember | undefined>;
+  createMember(member: InsertFamilyMember): Promise<FamilyMember>;
+  updateMember(id: number, member: Partial<InsertFamilyMember>): Promise<FamilyMember>;
+  deleteMember(id: number): Promise<void>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
+export class DatabaseStorage implements IStorage {
+  async getMembers(): Promise<FamilyMember[]> {
+    return await db.select().from(familyMembers);
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  async getMember(id: number): Promise<FamilyMember | undefined> {
+    const [member] = await db.select().from(familyMembers).where(eq(familyMembers.id, id));
+    return member;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+  async createMember(insertMember: InsertFamilyMember): Promise<FamilyMember> {
+    const [member] = await db.insert(familyMembers).values(insertMember).returning();
+    return member;
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async updateMember(id: number, updates: Partial<InsertFamilyMember>): Promise<FamilyMember> {
+    const [updated] = await db
+      .update(familyMembers)
+      .set(updates)
+      .where(eq(familyMembers.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteMember(id: number): Promise<void> {
+    await db.delete(familyMembers).where(eq(familyMembers.id, id));
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();

@@ -1,0 +1,366 @@
+import { useCallback, useMemo, useState, useEffect } from "react";
+import ReactFlow, {
+  Background,
+  Controls,
+  MiniMap,
+  useNodesState,
+  useEdgesState,
+  addEdge,
+  Connection,
+  Edge,
+  Node,
+  Panel,
+  useReactFlow,
+  ReactFlowProvider,
+} from "reactflow";
+import "reactflow/dist/style.css";
+import { motion, AnimatePresence } from "framer-motion";
+import { 
+  Plus, Search, ZoomIn, ZoomOut, Download, 
+  Trash2, Edit2, Share2, Info 
+} from "lucide-react";
+
+import { useFamilyMembers, useCreateFamilyMember, useUpdateFamilyMember, useDeleteFamilyMember } from "@/hooks/use-family-members";
+import FamilyMemberNode from "@/components/FamilyMemberNode";
+import { MemberForm } from "@/components/MemberForm";
+import { transformMembersToGraph, getLayoutedElements } from "@/lib/graph-utils";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { FamilyMember } from "@shared/schema";
+
+// Wrapper to provide ReactFlow context
+export default function DashboardWrapper() {
+  return (
+    <ReactFlowProvider>
+      <Dashboard />
+    </ReactFlowProvider>
+  );
+}
+
+function Dashboard() {
+  // Data Fetching
+  const { data: members = [], isLoading } = useFamilyMembers();
+  const createMember = useCreateFamilyMember();
+  const updateMember = useUpdateFamilyMember();
+  const deleteMember = useDeleteFamilyMember();
+
+  // Graph State
+  const [nodes, setNodes, onNodesChange] = useNodesState([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+  const reactFlowInstance = useReactFlow();
+
+  // UI State
+  const [selectedNode, setSelectedNode] = useState<Node | null>(null);
+  const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
+  const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
+
+  const nodeTypes = useMemo(() => ({ familyMember: FamilyMemberNode }), []);
+
+  // Update graph when data changes
+  useEffect(() => {
+    if (members.length > 0) {
+      const { initialNodes, initialEdges } = transformMembersToGraph(members);
+      const { nodes: layoutedNodes, edges: layoutedEdges } = getLayoutedElements(initialNodes, initialEdges);
+      
+      setNodes(layoutedNodes);
+      setEdges(layoutedEdges);
+    } else {
+        setNodes([]);
+        setEdges([]);
+    }
+  }, [members, setNodes, setEdges]);
+
+  // Handle Node Selection
+  const onNodeClick = useCallback((_: React.MouseEvent, node: Node) => {
+    setSelectedNode(node);
+    setIsSheetOpen(true);
+    setIsEditing(false); // Reset edit mode when selecting new node
+  }, []);
+
+  // Handle Search
+  const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const term = e.target.value.toLowerCase();
+    setSearchTerm(term);
+    
+    if (term === "") return;
+
+    const foundNode = nodes.find(node => 
+      node.data.firstName.toLowerCase().includes(term) || 
+      node.data.lastName.toLowerCase().includes(term)
+    );
+
+    if (foundNode) {
+      reactFlowInstance.setCenter(foundNode.position.x, foundNode.position.y, { zoom: 1.5, duration: 1000 });
+      // Optionally highlight the node
+      setNodes(nodes.map(n => ({
+        ...n,
+        selected: n.id === foundNode.id
+      })));
+    }
+  };
+
+  // CRUD Operations Wrappers
+  const handleCreate = async (data: any) => {
+    await createMember.mutateAsync(data);
+    setIsAddDialogOpen(false);
+  };
+
+  const handleUpdate = async (data: any) => {
+    if (!selectedNode) return;
+    await updateMember.mutateAsync({ id: selectedNode.data.id, ...data });
+    setIsEditing(false);
+  };
+
+  const handleDelete = async () => {
+    if (!selectedNode) return;
+    await deleteMember.mutateAsync(selectedNode.data.id);
+    setIsDeleteDialogOpen(false);
+    setIsSheetOpen(false);
+    setSelectedNode(null);
+  };
+
+  if (isLoading) {
+    return (
+      <div className="h-screen w-full flex items-center justify-center bg-background">
+        <div className="flex flex-col items-center gap-4">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
+          <p className="text-muted-foreground animate-pulse">Loading lineage...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-screen w-full bg-background relative overflow-hidden flex flex-col">
+      {/* Header / Toolbar */}
+      <header className="absolute top-0 left-0 right-0 z-10 p-4 pointer-events-none">
+        <div className="max-w-7xl mx-auto flex items-start justify-between">
+          <motion.div 
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="bg-card/80 backdrop-blur-md p-4 rounded-2xl shadow-lg border border-border pointer-events-auto"
+          >
+            <h1 className="text-2xl font-display font-bold text-primary flex items-center gap-2">
+              <span className="bg-primary text-primary-foreground p-1 rounded-md">
+                 <Share2 className="w-5 h-5" />
+              </span>
+              Heritage Tree
+            </h1>
+            <p className="text-xs text-muted-foreground mt-1 font-medium">
+              {members.length} family members documented
+            </p>
+          </motion.div>
+
+          <motion.div 
+            initial={{ opacity: 0, y: -20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+            className="flex items-center gap-2 pointer-events-auto"
+          >
+             <div className="relative group">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground w-4 h-4" />
+                <Input 
+                  className="pl-9 w-[200px] md:w-[300px] bg-card/80 backdrop-blur-md border-border shadow-sm transition-all focus:w-[350px]" 
+                  placeholder="Search ancestors..." 
+                  value={searchTerm}
+                  onChange={handleSearch}
+                />
+             </div>
+             
+             <Button 
+               size="lg" 
+               className="rounded-xl shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all"
+               onClick={() => setIsAddDialogOpen(true)}
+             >
+               <Plus className="w-5 h-5 mr-2" />
+               Add Member
+             </Button>
+          </motion.div>
+        </div>
+      </header>
+
+      {/* Main Canvas */}
+      <div className="flex-1 w-full h-full">
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
+          nodeTypes={nodeTypes}
+          onNodeClick={onNodeClick}
+          fitView
+          minZoom={0.1}
+          maxZoom={2}
+          attributionPosition="bottom-right"
+          className="bg-neutral-50 dark:bg-neutral-950"
+        >
+          <Background color="#94a3b8" gap={24} size={1} />
+          <Controls className="!bg-card !border-border !shadow-xl !rounded-xl overflow-hidden" />
+          <MiniMap 
+            className="!bg-card !border-border !rounded-xl !shadow-xl !bottom-8 !left-8" 
+            nodeColor={(n) => n.data.gender === 'female' ? '#fb7185' : '#38bdf8'}
+            maskColor="rgba(0,0,0, 0.1)"
+          />
+        </ReactFlow>
+      </div>
+
+      {/* Add Member Dialog */}
+      <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
+        <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-2xl font-display">Add Family Member</DialogTitle>
+            <DialogDescription>
+              Create a new node in your family tree. Fill in the details below.
+            </DialogDescription>
+          </DialogHeader>
+          <MemberForm 
+            onSubmit={handleCreate} 
+            isSubmitting={createMember.isPending} 
+            onCancel={() => setIsAddDialogOpen(false)} 
+          />
+        </DialogContent>
+      </Dialog>
+
+      {/* Member Details Sidebar / Sheet */}
+      <Sheet open={isSheetOpen} onOpenChange={setIsSheetOpen}>
+        <SheetContent className="sm:max-w-[500px] overflow-y-auto">
+          {selectedNode && (
+            <AnimatePresence mode="wait">
+              {isEditing ? (
+                <motion.div
+                  key="edit-form"
+                  initial={{ opacity: 0, x: 20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -20 }}
+                  className="mt-6"
+                >
+                  <div className="mb-6 flex items-center justify-between">
+                     <h2 className="text-xl font-display font-bold">Edit Profile</h2>
+                     <Button variant="ghost" size="sm" onClick={() => setIsEditing(false)}>Cancel</Button>
+                  </div>
+                  <MemberForm 
+                    initialData={selectedNode.data} 
+                    onSubmit={handleUpdate} 
+                    isSubmitting={updateMember.isPending}
+                    onCancel={() => setIsEditing(false)}
+                  />
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="view-details"
+                  initial={{ opacity: 0, x: -20 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: 20 }}
+                >
+                  <SheetHeader className="pb-6 border-b">
+                    <div className="flex justify-center mb-6">
+                      <div className="relative">
+                        <div className={`absolute -inset-2 rounded-full opacity-20 blur-lg ${selectedNode.data.gender === 'female' ? 'bg-rose-500' : 'bg-sky-500'}`} />
+                        <img 
+                          src={selectedNode.data.photoUrl || "https://upload.wikimedia.org/wikipedia/commons/7/7c/Profile_avatar_placeholder_large.png"} 
+                          alt={selectedNode.data.firstName}
+                          className="w-32 h-32 rounded-full object-cover border-4 border-background shadow-xl relative z-10" 
+                        />
+                      </div>
+                    </div>
+                    
+                    <SheetTitle className="text-3xl font-display text-center">
+                      {selectedNode.data.firstName} {selectedNode.data.lastName}
+                    </SheetTitle>
+                    <SheetDescription className="text-center text-base">
+                      {selectedNode.data.birthDate && new Date(selectedNode.data.birthDate).toLocaleDateString()}
+                      {selectedNode.data.deathDate && ` - ${new Date(selectedNode.data.deathDate).toLocaleDateString()}`}
+                    </SheetDescription>
+                  </SheetHeader>
+
+                  <div className="py-6 space-y-6">
+                    {/* Actions */}
+                    <div className="flex gap-3 justify-center">
+                      <Button onClick={() => setIsEditing(true)} variant="outline" className="flex-1">
+                        <Edit2 className="w-4 h-4 mr-2" /> Edit
+                      </Button>
+                      <Button onClick={() => setIsDeleteDialogOpen(true)} variant="destructive" className="flex-1 bg-red-50 text-red-600 hover:bg-red-100 border-red-200">
+                        <Trash2 className="w-4 h-4 mr-2" /> Delete
+                      </Button>
+                    </div>
+
+                    {/* Bio Section */}
+                    <div className="bg-muted/50 p-4 rounded-xl">
+                      <h4 className="font-semibold mb-2 flex items-center gap-2">
+                        <Info className="w-4 h-4" /> Biography
+                      </h4>
+                      <p className="text-muted-foreground leading-relaxed whitespace-pre-wrap">
+                        {selectedNode.data.description || "No description added yet."}
+                      </p>
+                    </div>
+
+                    {/* Info Grid */}
+                    <div className="grid grid-cols-2 gap-4">
+                       <div className="p-3 bg-card border rounded-lg">
+                          <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Gender</span>
+                          <p className="capitalize font-medium">{selectedNode.data.gender}</p>
+                       </div>
+                       <div className="p-3 bg-card border rounded-lg">
+                          <span className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Status</span>
+                          <p className="font-medium">{selectedNode.data.deathDate ? "Deceased" : "Living"}</p>
+                       </div>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      {/* Delete Confirmation Alert */}
+      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This action cannot be undone. This will permanently delete 
+              <span className="font-bold text-foreground mx-1">
+                {selectedNode?.data.firstName} {selectedNode?.data.lastName}
+              </span> 
+              and remove them from the family tree.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              Delete Member
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
