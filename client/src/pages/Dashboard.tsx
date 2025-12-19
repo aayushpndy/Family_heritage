@@ -80,6 +80,7 @@ function Dashboard() {
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
 
   const nodeTypes = useMemo(() => ({ familyMember: FamilyMemberNode }), []);
 
@@ -160,21 +161,22 @@ function Dashboard() {
   return (
     <div className="h-screen w-full bg-background relative overflow-hidden flex flex-col">
       {/* Header / Toolbar */}
-      <header className="absolute top-0 left-0 right-0 z-10 p-4 pointer-events-none">
-        <div className="max-w-7xl mx-auto flex items-start justify-between">
+      <header className="absolute top-0 left-0 right-0 z-10 p-2 md:p-4 pointer-events-none">
+        <div className="max-w-7xl mx-auto flex items-start justify-between gap-2 md:gap-4">
           <motion.div 
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
-            className="bg-card/80 backdrop-blur-md p-4 rounded-2xl shadow-lg border border-border pointer-events-auto"
+            className="bg-card/80 backdrop-blur-md p-3 md:p-4 rounded-xl md:rounded-2xl shadow-lg border border-border pointer-events-auto"
           >
-            <h1 className="text-2xl font-display font-bold text-primary flex items-center gap-2">
+            <h1 className="text-lg md:text-2xl font-display font-bold text-primary flex items-center gap-2">
               <span className="bg-primary text-primary-foreground p-1 rounded-md">
-                 <Share2 className="w-5 h-5" />
+                 <Share2 className="w-4 md:w-5 h-4 md:h-5" />
               </span>
-              Heritage Tree
+              <span className="hidden sm:inline">Heritage Tree</span>
+              <span className="sm:hidden">Tree</span>
             </h1>
             <p className="text-xs text-muted-foreground mt-1 font-medium">
-              {members.length} family members documented
+              {members.length} members
             </p>
           </motion.div>
 
@@ -182,25 +184,71 @@ function Dashboard() {
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
-            className="flex items-center gap-2 pointer-events-auto"
+            className="flex items-center gap-1 md:gap-2 pointer-events-auto flex-wrap justify-end"
           >
-             <div className="relative group">
+             {/* Desktop Search */}
+             <div className="hidden md:block relative group">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground w-4 h-4" />
                 <Input 
                   className="pl-9 w-[200px] md:w-[300px] bg-card/80 backdrop-blur-md border-border shadow-sm transition-all focus:w-[350px]" 
                   placeholder="Search ancestors..." 
                   value={searchTerm}
                   onChange={handleSearch}
+                  data-testid="input-search"
                 />
              </div>
+
+             {/* Mobile Search Icon */}
+             <Button 
+               size="icon" 
+               variant="ghost"
+               className="md:hidden rounded-lg"
+               onClick={() => setIsSearchOpen(!isSearchOpen)}
+               data-testid="button-search-toggle"
+             >
+               <Search className="w-5 h-5" />
+             </Button>
+
+             {/* Mobile Search Input */}
+             <AnimatePresence>
+               {isSearchOpen && (
+                 <motion.div
+                   initial={{ opacity: 0, width: 0 }}
+                   animate={{ opacity: 1, width: "auto" }}
+                   exit={{ opacity: 0, width: 0 }}
+                   className="md:hidden relative"
+                 >
+                   <Input 
+                     className="pl-3 w-[140px] sm:w-[200px] bg-card/80 backdrop-blur-md border-border shadow-sm" 
+                     placeholder="Search..." 
+                     value={searchTerm}
+                     onChange={handleSearch}
+                     autoFocus
+                     data-testid="input-search-mobile"
+                   />
+                 </motion.div>
+               )}
+             </AnimatePresence>
              
+             {/* Desktop Add Button */}
              <Button 
                size="lg" 
-               className="rounded-xl shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all"
+               className="hidden sm:flex rounded-xl shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all"
                onClick={() => setIsAddDialogOpen(true)}
+               data-testid="button-add-member"
              >
                <Plus className="w-5 h-5 mr-2" />
                Add Member
+             </Button>
+
+             {/* Mobile Add Button */}
+             <Button 
+               size="icon" 
+               className="sm:hidden rounded-lg shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all"
+               onClick={() => setIsAddDialogOpen(true)}
+               data-testid="button-add-member-mobile"
+             >
+               <Plus className="w-5 h-5" />
              </Button>
           </motion.div>
         </div>
@@ -222,9 +270,9 @@ function Dashboard() {
           className="bg-neutral-50 dark:bg-neutral-950"
         >
           <Background color="#94a3b8" gap={24} size={1} />
-          <Controls className="!bg-card !border-border !shadow-xl !rounded-xl overflow-hidden" />
+          <Controls className="!bg-card !border-border !shadow-xl !rounded-lg md:!rounded-xl overflow-hidden" />
           <MiniMap 
-            className="!bg-card !border-border !rounded-xl !shadow-xl !bottom-8 !left-8" 
+            className="!bg-card !border-border !rounded-lg md:!rounded-xl !shadow-xl !bottom-4 md:!bottom-8 !left-4 md:!left-8 !w-24 md:!w-32 !h-24 md:!h-32" 
             nodeColor={(n) => n.data.gender === 'female' ? '#fb7185' : '#38bdf8'}
             maskColor="rgba(0,0,0, 0.1)"
           />
@@ -250,7 +298,7 @@ function Dashboard() {
 
       {/* Member Details Sidebar / Sheet */}
       <Sheet open={isSheetOpen} onOpenChange={setIsSheetOpen}>
-        <SheetContent className="sm:max-w-[500px] overflow-y-auto">
+        <SheetContent className="w-full sm:max-w-[500px] overflow-y-auto">
           {selectedNode && (
             <AnimatePresence mode="wait">
               {isEditing ? (
