@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState, useEffect } from "react";
+import { useLocation } from "wouter";
 import ReactFlow, {
   Background,
   Controls,
@@ -17,10 +18,11 @@ import "reactflow/dist/style.css";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   Plus, Search, ZoomIn, ZoomOut, Download, 
-  Trash2, Edit2, Share2, Info 
+  Trash2, Edit2, Share2, Info, LogOut
 } from "lucide-react";
 
 import { useFamilyMembers, useCreateFamilyMember, useUpdateFamilyMember, useDeleteFamilyMember } from "@/hooks/use-family-members";
+import { useAuth } from "@/hooks/use-auth";
 import FamilyMemberNode from "@/components/FamilyMemberNode";
 import { MemberForm } from "@/components/MemberForm";
 import { transformMembersToGraph, getLayoutedElements } from "@/lib/graph-utils";
@@ -62,6 +64,9 @@ export default function DashboardWrapper() {
 }
 
 function Dashboard() {
+  const [, navigate] = useLocation();
+  const { logout, user } = useAuth();
+  
   // Data Fetching
   const { data: members = [], isLoading } = useFamilyMembers();
   const createMember = useCreateFamilyMember();
@@ -176,7 +181,7 @@ function Dashboard() {
               <span className="sm:hidden">Tree</span>
             </h1>
             <p className="text-xs text-muted-foreground mt-1 font-medium">
-              {members.length} members
+              {user?.email} • {members.length} members
             </p>
           </motion.div>
 
@@ -249,6 +254,20 @@ function Dashboard() {
                data-testid="button-add-member-mobile"
              >
                <Plus className="w-5 h-5" />
+             </Button>
+
+             {/* Logout Button */}
+             <Button 
+               size="icon" 
+               variant="ghost"
+               className="rounded-lg"
+               onClick={async () => {
+                 await logout.mutateAsync();
+                 navigate("/login");
+               }}
+               data-testid="button-logout"
+             >
+               <LogOut className="w-5 h-5" />
              </Button>
           </motion.div>
         </div>

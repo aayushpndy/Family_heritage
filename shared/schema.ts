@@ -2,8 +2,16 @@ import { pgTable, text, serial, timestamp, date, integer } from "drizzle-orm/pg-
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  passwordHash: text("password_hash"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const familyMembers = pgTable("family_members", {
   id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull(),
   firstName: text("first_name").notNull(),
   lastName: text("last_name").notNull(),
   gender: text("gender").notNull(), // 'male', 'female', 'other'
@@ -20,11 +28,15 @@ export const familyMembers = pgTable("family_members", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
 export const insertFamilyMemberSchema = createInsertSchema(familyMembers).omit({ 
   id: true, 
+  userId: true,
   createdAt: true 
 });
 
+export type User = typeof users.$inferSelect;
+export type InsertUser = z.infer<typeof insertUserSchema>;
 export type FamilyMember = typeof familyMembers.$inferSelect;
 export type InsertFamilyMember = z.infer<typeof insertFamilyMemberSchema>;
 
@@ -34,6 +46,7 @@ export type UpdateMemberRequest = Partial<InsertFamilyMember>;
 
 // Response types
 export type FamilyMemberResponse = FamilyMember;
+export type UserResponse = Omit<User, 'passwordHash'>;
 
 // For the graph visualization, we might need a specific structure
 export interface GraphNode {

@@ -15,6 +15,57 @@ export const errorSchemas = {
 };
 
 export const api = {
+  auth: {
+    me: {
+      method: 'GET' as const,
+      path: '/api/auth/me',
+      responses: {
+        200: z.object({
+          id: z.number(),
+          email: z.string(),
+        }),
+        401: errorSchemas.notFound,
+      },
+    },
+    login: {
+      method: 'POST' as const,
+      path: '/api/auth/login',
+      input: z.object({
+        email: z.string().email(),
+        password: z.string().min(6),
+      }),
+      responses: {
+        200: z.object({
+          id: z.number(),
+          email: z.string(),
+        }),
+        400: errorSchemas.validation,
+        401: errorSchemas.notFound,
+      },
+    },
+    register: {
+      method: 'POST' as const,
+      path: '/api/auth/register',
+      input: z.object({
+        email: z.string().email(),
+        password: z.string().min(8),
+      }),
+      responses: {
+        201: z.object({
+          id: z.number(),
+          email: z.string(),
+        }),
+        400: errorSchemas.validation,
+      },
+    },
+    logout: {
+      method: 'POST' as const,
+      path: '/api/auth/logout',
+      responses: {
+        200: z.object({ message: z.string() }),
+      },
+    },
+  },
   members: {
     list: {
       method: 'GET' as const,
