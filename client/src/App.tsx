@@ -8,9 +8,16 @@ import DashboardWrapper from "@/pages/Dashboard";
 import Login from "@/pages/Login";
 import Register from "@/pages/Register";
 import { useAuth } from "@/hooks/use-auth";
+import { useEffect } from "react";
 
-function ProtectedRoute({ component: Component }: { component: React.ComponentType }) {
+function ProtectedDashboard() {
   const { isAuthenticated, isLoading } = useAuth();
+
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      window.location.href = "/login";
+    }
+  }, [isAuthenticated, isLoading]);
 
   if (isLoading) {
     return (
@@ -24,11 +31,10 @@ function ProtectedRoute({ component: Component }: { component: React.ComponentTy
   }
 
   if (!isAuthenticated) {
-    window.location.href = "/login";
     return null;
   }
 
-  return <Component />;
+  return <DashboardWrapper />;
 }
 
 function Router() {
@@ -36,9 +42,7 @@ function Router() {
     <Switch>
       <Route path="/login" component={Login} />
       <Route path="/register" component={Register} />
-      <Route path="/">
-        {() => <ProtectedRoute component={DashboardWrapper} />}
-      </Route>
+      <Route path="/" component={ProtectedDashboard} />
       <Route component={NotFound} />
     </Switch>
   );

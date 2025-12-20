@@ -101,7 +101,7 @@ function Dashboard() {
         setNodes([]);
         setEdges([]);
     }
-  }, [members, setNodes, setEdges]);
+  }, [members]);
 
   // Handle Node Selection
   const onNodeClick = useCallback((_: React.MouseEvent, node: Node) => {
