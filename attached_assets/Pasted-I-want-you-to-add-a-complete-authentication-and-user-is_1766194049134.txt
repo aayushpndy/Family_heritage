@@ -1,0 +1,115 @@
+I want you to add a complete authentication and user-isolation system to my existing Family Tree application.
+
+The goal is that each logged-in user has their own private family tree data, completely separated from other users.
+
+🔑 Authentication Requirements
+
+Login & Registration
+
+Support Email + Password registration
+
+Support Google OAuth login
+
+Secure password hashing (bcrypt or equivalent)
+
+Login, logout, and session handling
+
+Google Authentication
+
+Use Google OAuth 2.0
+
+Allow users to sign in with Google
+
+If a user logs in with Google for the first time, automatically create a user record
+
+Session / Token Handling
+
+Use secure sessions (cookies) or JWT (clearly explain which one and why)
+
+Protect all family-tree-related APIs so only authenticated users can access them
+
+🗄️ Database Design (IMPORTANT)
+
+User Table
+
+id
+
+email
+
+password_hash (nullable for Google users)
+
+google_id (nullable)
+
+created_at
+
+Family Tree Data Isolation
+
+Every family member record must belong to exactly one user
+
+Use either:
+
+A user_id foreign key on family tables (preferred), OR
+
+Separate logical data scopes per user (clearly explain)
+
+⚠️ Each logged-in user must only see and modify their own family tree, never others’.
+
+🌳 Family Tree Features (User-Scoped)
+
+Add, edit, delete family members
+
+Upload photo, DOB, name, gender, relationship, description
+
+Parent/child/spouse relationships
+
+All CRUD operations must automatically use the current logged-in user’s ID
+
+🎨 Frontend Requirements
+
+Login & Register pages (clean, modern UI)
+
+“Continue with Google” button
+
+Smooth animations and transitions
+
+After login → redirect to user’s family tree
+
+Logout button
+
+🔒 Security Requirements
+
+Input validation
+
+Password hashing
+
+Protected routes (frontend + backend)
+
+Environment variables for secrets
+
+No sensitive data exposed to the client
+
+🧪 Developer Experience
+
+Clear folder structure
+
+Well-commented code
+
+Database migrations / schema
+
+Example .env variables
+
+Step-by-step setup instructions
+
+📦 Output Expectations
+
+Backend authentication logic
+
+Database schema (tables + relations)
+
+Frontend login/register pages
+
+Protected API routes
+
+Explanation of how user isolation works
+
+The final system should be secure, scalable, and production-ready, suitable for long-term personal use where each user owns their private family tree.
