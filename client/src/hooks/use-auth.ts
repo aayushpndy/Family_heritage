@@ -39,8 +39,8 @@ export function useAuth() {
       queryClient.setQueryData(["/api/auth/me"], user);
       toast({ title: "Welcome back!", description: `Logged in as ${user.email}` });
     },
-    onError: (error: Error) => {
-      toast({ title: "Login failed", description: error.message, variant: "destructive" });
+    onError: () => {
+      toast({ title: "Login Failed", description: "Incorrect email or password", variant: "destructive" });
     },
   });
 
