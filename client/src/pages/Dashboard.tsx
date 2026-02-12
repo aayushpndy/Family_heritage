@@ -18,11 +18,12 @@ import "reactflow/dist/style.css";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   Plus, Search, ZoomIn, ZoomOut, Download, 
-  Trash2, Edit2, Share2, Info, LogOut
+  Trash2, Edit2, Share2, Info, LogOut, Moon, Sun
 } from "lucide-react";
 
 import { useFamilyMembers, useCreateFamilyMember, useUpdateFamilyMember, useDeleteFamilyMember } from "@/hooks/use-family-members";
 import { useAuth } from "@/hooks/use-auth";
+import { useTheme } from "@/hooks/use-theme";
 import FamilyMemberNode from "@/components/FamilyMemberNode";
 import { MemberForm } from "@/components/MemberForm";
 import { transformMembersToGraph, getLayoutedElements } from "@/lib/graph-utils";
@@ -66,6 +67,7 @@ export default function DashboardWrapper() {
 function Dashboard() {
   const [, navigate] = useLocation();
   const { logout, user } = useAuth();
+  const { theme, toggleTheme } = useTheme();
   
   // Data Fetching
   const { data: members = [], isLoading } = useFamilyMembers();
@@ -256,6 +258,22 @@ function Dashboard() {
                <Plus className="w-5 h-5" />
              </Button>
 
+             {/* Theme Toggle Button */}
+             <Button 
+               size="icon" 
+               variant="ghost"
+               className="rounded-lg"
+               onClick={toggleTheme}
+               title={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
+               data-testid="button-theme-toggle"
+             >
+               {theme === "light" ? (
+                 <Moon className="w-5 h-5" />
+               ) : (
+                 <Sun className="w-5 h-5" />
+               )}
+             </Button>
+
              {/* Logout Button */}
              <Button 
                size="icon" 
@@ -291,9 +309,14 @@ function Dashboard() {
           <Background color="#94a3b8" gap={24} size={1} />
           <Controls className="!bg-card !border-border !shadow-xl !rounded-lg md:!rounded-xl overflow-hidden" />
           <MiniMap 
-            className="!bg-card !border-border !rounded-lg md:!rounded-xl !shadow-xl !bottom-4 md:!bottom-8 !left-4 md:!left-8 !w-24 md:!w-32 !h-24 md:!h-32" 
+            style={{
+              backgroundColor: 'var(--card)',
+              border: '2px solid var(--border)',
+              borderRadius: '8px',
+              boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
+            }}
             nodeColor={(n) => n.data.gender === 'female' ? '#fb7185' : '#38bdf8'}
-            maskColor="rgba(0,0,0, 0.1)"
+            maskColor="rgba(0,0,0, 0.3)"
           />
         </ReactFlow>
       </div>

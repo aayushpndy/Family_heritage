@@ -8,6 +8,7 @@ import DashboardWrapper from "@/pages/Dashboard";
 import Login from "@/pages/Login";
 import Register from "@/pages/Register";
 import { useAuth } from "@/hooks/use-auth";
+import { useTheme } from "@/hooks/use-theme";
 import { useEffect } from "react";
 
 function ProtectedDashboard() {
@@ -49,6 +50,8 @@ function Router() {
 }
 
 function App() {
+  useTheme(); // Initialize theme
+  
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>

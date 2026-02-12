@@ -7,7 +7,7 @@ export function useFamilyMembers() {
   return useQuery({
     queryKey: [api.members.list.path],
     queryFn: async () => {
-      const res = await fetch(api.members.list.path);
+      const res = await fetch(api.members.list.path, { credentials: "include" });
       if (!res.ok) throw new Error("Failed to fetch family members");
       return api.members.list.responses[200].parse(await res.json());
     },
@@ -22,7 +22,7 @@ export function useFamilyMember(id: number | null) {
     queryFn: async () => {
       if (!id) return null;
       const url = buildUrl(api.members.get.path, { id });
-      const res = await fetch(url);
+      const res = await fetch(url, { credentials: "include" });
       if (!res.ok) throw new Error("Failed to fetch family member");
       return api.members.get.responses[200].parse(await res.json());
     },
@@ -40,6 +40,7 @@ export function useCreateFamilyMember() {
         method: api.members.create.method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
+         credentials: "include",
       });
       
       if (!res.ok) {
@@ -77,6 +78,7 @@ export function useUpdateFamilyMember() {
         method: api.members.update.method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
+         credentials: "include",
       });
 
       if (!res.ok) {
@@ -110,7 +112,7 @@ export function useDeleteFamilyMember() {
   return useMutation({
     mutationFn: async (id: number) => {
       const url = buildUrl(api.members.delete.path, { id });
-      const res = await fetch(url, { method: api.members.delete.method });
+      const res = await fetch(url, { method: api.members.delete.method, credentials: "include" });
       
       if (!res.ok) {
         throw new Error("Failed to delete member");
