@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from "express";
 import type { Server } from "http";
 import { storage, hashPassword, verifyPassword } from "./storage";
+import { sendOtpEmail } from "./mail";
 import { api } from "@shared/routes";
 import { z } from "zod";
 import session from "express-session";
@@ -116,6 +117,93 @@ export async function registerRoutes(
     });
   });
 
+  // Password reset routes
+  app.post(api.auth.forgotPassword.path, async (req, res) => {
+    try {
+      const input = api.auth.forgotPassword.input.parse(req.body);
+      
+      const user = await storage.getUserByEmail(input.email);
+      if (!user) {
+        // Don't reveal if email exists for security
+        return res.status(200).json({ message: "If email exists, OTP will be sent" });
+      }
+
+      // Generate a 6-digit OTP
+      const otp = Math.floor(100000 + Math.random() * 900000).toString();
+      await storage.createPasswordReset(input.email, otp);
+      
+      // Send OTP via email
+      try {
+        await sendOtpEmail(input.email, otp);
+      } catch (emailError) {
+        console.error("Email sending failed:", emailError);
+        // Still return success for security, but log the error
+        return res.status(200).json({ message: "If email exists, OTP will be sent" });
+      }
+      
+      res.json({ message: "If email exists, OTP has been sent" });
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          message: err.errors[0].message,
+          field: err.errors[0].path.join('.'),
+        });
+      }
+      throw err;
+    }
+  });
+
+  app.post(api.auth.verifyOtp.path, async (req, res) => {
+    try {
+      const input = api.auth.verifyOtp.input.parse(req.body);
+      
+      const isValid = await storage.verifyOtp(input.email, input.otp);
+      if (!isValid) {
+        return res.status(401).json({ message: "Invalid or expired OTP" });
+      }
+
+      res.json({ message: "OTP verified successfully" });
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          message: err.errors[0].message,
+          field: err.errors[0].path.join('.'),
+        });
+      }
+      throw err;
+    }
+  });
+
+  app.post(api.auth.resetPassword.path, async (req, res) => {
+    try {
+      const input = api.auth.resetPassword.input.parse(req.body);
+      
+      const isValid = await storage.verifyOtp(input.email, input.otp);
+      if (!isValid) {
+        return res.status(401).json({ message: "Invalid or expired OTP" });
+      }
+
+      const user = await storage.getUserByEmail(input.email);
+      if (!user) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      const passwordHash = await hashPassword(input.password);
+      await storage.updateUserPassword(user.id, passwordHash);
+      await storage.deletePasswordReset(input.email);
+
+      res.json({ message: "Password reset successfully" });
+    } catch (err) {
+      if (err instanceof z.ZodError) {
+        return res.status(400).json({
+          message: err.errors[0].message,
+          field: err.errors[0].path.join('.'),
+        });
+      }
+      throw err;
+    }
+  });
+
   // Protected family member routes
   app.get(api.members.list.path, requireAuth, async (req, res) => {
     const members = await storage.getMembers(req.session.userId);
@@ -134,6 +222,12 @@ export async function registerRoutes(
     try {
       const input = api.members.create.input.parse(req.body);
       const member = await storage.createMember(req.session.userId, input);
+
+      // Bidirectional spouse: if this member has a spouse, update the spouse to point back
+      if (member.spouseId) {
+        await storage.setSpouseId(member.spouseId, member.id);
+      }
+
       res.status(201).json(member);
     } catch (err) {
       if (err instanceof z.ZodError) {
@@ -149,10 +243,34 @@ export async function registerRoutes(
   app.put(api.members.update.path, requireAuth, async (req, res) => {
     try {
       const input = api.members.update.input.parse(req.body);
-      const member = await storage.updateMember(Number(req.params.id), req.session.userId, input);
+      const memberId = Number(req.params.id);
+
+      // Get the old member to check if spouse changed
+      const oldMember = await storage.getMember(memberId, req.session.userId);
+      if (!oldMember) {
+        return res.status(404).json({ message: 'Member not found' });
+      }
+
+      const member = await storage.updateMember(memberId, req.session.userId, input);
       if (!member) {
         return res.status(404).json({ message: 'Member not found' });
       }
+
+      // Bidirectional spouse sync
+      const oldSpouseId = oldMember.spouseId;
+      const newSpouseId = member.spouseId;
+
+      if (oldSpouseId !== newSpouseId) {
+        // Clear old spouse's link back to this member
+        if (oldSpouseId) {
+          await storage.setSpouseId(oldSpouseId, null);
+        }
+        // Set new spouse's link to point to this member
+        if (newSpouseId) {
+          await storage.setSpouseId(newSpouseId, memberId);
+        }
+      }
+
       res.json(member);
     } catch (err) {
       if (err instanceof z.ZodError) {

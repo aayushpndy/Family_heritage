@@ -21,7 +21,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useFamilyMembers } from "@/hooks/use-family-members";
-import { Loader2 } from "lucide-react";
+import { Loader2, Upload } from "lucide-react";
+import { useRef, useState } from "react";
 
 // Extend schema for form validation
 const formSchema = insertFamilyMemberSchema.extend({
@@ -44,6 +45,9 @@ interface MemberFormProps {
 
 export function MemberForm({ initialData, onSubmit, isSubmitting, onCancel }: MemberFormProps) {
   const { data: members = [] } = useFamilyMembers();
+  const [photoPreview, setPhotoPreview] = useState<string | null>(initialData?.photoUrl || null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   
   // Filter out self from potential relations
   const potentialRelations = members.filter(m => m.id !== initialData?.id);
@@ -63,6 +67,36 @@ export function MemberForm({ initialData, onSubmit, isSubmitting, onCancel }: Me
       spouseId: initialData?.spouseId || undefined,
     },
   });
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Validate file type
+    if (!file.type.startsWith('image/')) {
+      alert('Please select an image file');
+      return;
+    }
+
+    // Validate file size (max 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      alert('File size must be less than 5MB');
+      return;
+    }
+
+    setUploadingPhoto(true);
+    try {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const base64 = event.target?.result as string;
+        setPhotoPreview(base64);
+        form.setValue('photoUrl', base64);
+      };
+      reader.readAsDataURL(file);
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
 
   return (
     <Form {...form}>
@@ -119,14 +153,51 @@ export function MemberForm({ initialData, onSubmit, isSubmitting, onCancel }: Me
               </FormItem>
             )}
           />
-           <FormField
+          <FormField
             control={form.control}
             name="photoUrl"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Photo URL</FormLabel>
+                <FormLabel>Photo</FormLabel>
                 <FormControl>
-                  <Input placeholder="https://..." {...field} value={field.value || ''} />
+                  <div className="flex flex-col gap-3">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handlePhotoUpload}
+                      disabled={uploadingPhoto}
+                      className="hidden"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={uploadingPhoto}
+                      className="w-full"
+                    >
+                      <Upload className="w-4 h-4 mr-2" />
+                      {uploadingPhoto ? 'Uploading...' : 'Upload Photo'}
+                    </Button>
+                    {photoPreview && (
+                      <div className="relative w-full h-40 rounded-lg overflow-hidden border-2 border-dashed border-primary/30">
+                        <img src={photoPreview} alt="Preview" className="w-full h-full object-cover" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPhotoPreview(null);
+                            form.setValue('photoUrl', '');
+                            if (fileInputRef.current) {
+                              fileInputRef.current.value = '';
+                            }
+                          }}
+                          className="absolute top-1 right-1 bg-destructive hover:bg-destructive/90 text-white rounded-full w-6 h-6 flex items-center justify-center text-sm font-bold"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </FormControl>
                 <FormMessage />
               </FormItem>

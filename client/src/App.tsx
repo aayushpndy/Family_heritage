@@ -7,9 +7,10 @@ import NotFound from "@/pages/not-found";
 import DashboardWrapper from "@/pages/Dashboard";
 import Login from "@/pages/Login";
 import Register from "@/pages/Register";
-import { useAuth } from "@/hooks/use-auth";
+import LoadingScreen from "@/components/LoadingScreen";
 import { useTheme } from "@/hooks/use-theme";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/hooks/use-auth";
 
 function ProtectedDashboard() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -51,14 +52,27 @@ function Router() {
 
 function App() {
   useTheme(); // Initialize theme
-  
+  const [showLoading, setShowLoading] = useState(true);
+
+  useEffect(() => {
+    // Show loading screen for exactly 2 seconds, then hide it
+    const timer = setTimeout(() => {
+      setShowLoading(false);
+    }, 2000);
+
+    return () => clearTimeout(timer);
+  }, []);
+
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Router />
-      </TooltipProvider>
-    </QueryClientProvider>
+    <>
+      {showLoading && <LoadingScreen />}
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <Toaster />
+          <Router />
+        </TooltipProvider>
+      </QueryClientProvider>
+    </>
   );
 }
 

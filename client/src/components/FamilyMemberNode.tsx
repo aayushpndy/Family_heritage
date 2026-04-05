@@ -10,6 +10,9 @@ import { User, Heart } from 'lucide-react';
 const FamilyMemberNode = ({ data, selected }: NodeProps<FamilyMember>) => {
   const isFemale = data.gender.toLowerCase() === 'female';
   
+  // Check if photoUrl is a valid image (either URL or base64)
+  const hasPhoto = data.photoUrl && (data.photoUrl.startsWith('http') || data.photoUrl.startsWith('data:'));
+  
   return (
     <div className="relative group">
       <Handle type="target" position={Position.Top} className="!bg-muted-foreground !w-3 !h-3" />
@@ -22,8 +25,8 @@ const FamilyMemberNode = ({ data, selected }: NodeProps<FamilyMember>) => {
         <div className={`h-2 w-full ${isFemale ? 'bg-rose-400' : 'bg-sky-400'}`} />
         
         <CardContent className="p-4 flex items-center gap-4">
-          <Avatar className="h-14 w-14 border-2 border-background shadow-md">
-            {data.photoUrl ? (
+          <Avatar className="h-14 w-14 border-2 border-background shadow-md flex-shrink-0">
+            {hasPhoto ? (
               <AvatarImage src={data.photoUrl} alt={data.firstName} className="object-cover" />
             ) : null}
             <AvatarFallback className={`${isFemale ? 'bg-rose-50' : 'bg-sky-50'}`}>

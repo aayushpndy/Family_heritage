@@ -18,7 +18,7 @@ import "reactflow/dist/style.css";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   Plus, Search, ZoomIn, ZoomOut, Download, 
-  Trash2, Edit2, Share2, Info, LogOut, Moon, Sun
+  Trash2, Edit2, Share2, Info, LogOut, Moon, Sun, GitCompareArrows
 } from "lucide-react";
 
 import { useFamilyMembers, useCreateFamilyMember, useUpdateFamilyMember, useDeleteFamilyMember } from "@/hooks/use-family-members";
@@ -26,6 +26,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/hooks/use-theme";
 import FamilyMemberNode from "@/components/FamilyMemberNode";
 import { MemberForm } from "@/components/MemberForm";
+import { RelationshipFinderModal } from "@/components/RelationshipFinderModal";
 import { transformMembersToGraph, getLayoutedElements } from "@/lib/graph-utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -88,6 +89,7 @@ function Dashboard() {
   const [isEditing, setIsEditing] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isRelationshipFinderOpen, setIsRelationshipFinderOpen] = useState(false);
 
   const nodeTypes = useMemo(() => ({ familyMember: FamilyMemberNode }), []);
 
@@ -237,6 +239,18 @@ function Dashboard() {
                )}
              </AnimatePresence>
              
+             {/* Relationship Finder Button */}
+             <Button 
+               size="icon" 
+               variant="ghost"
+               className="rounded-lg"
+               onClick={() => setIsRelationshipFinderOpen(true)}
+               title="Find relationship between members"
+               data-testid="button-relationship-finder"
+             >
+               <GitCompareArrows className="w-5 h-5" />
+             </Button>
+
              {/* Desktop Add Button */}
              <Button 
                size="lg" 
@@ -422,6 +436,91 @@ function Dashboard() {
                           <p className="font-medium">{selectedNode.data.deathDate ? "Deceased" : "Living"}</p>
                        </div>
                     </div>
+
+                    {/* Spouse Section */}
+                    {(() => {
+                      const spouse = members.find(m => 
+                        m.id === selectedNode.data.spouseId || 
+                        m.spouseId === selectedNode.data.id
+                      );
+                      if (!spouse) return null;
+                      return (
+                        <div className="bg-muted/50 p-4 rounded-xl">
+                          <h4 className="font-semibold mb-3 flex items-center gap-2 text-sm">
+                            <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-pink-500/10 text-pink-500">
+                              💍
+                            </span>
+                            Spouse
+                          </h4>
+                          <button
+                            onClick={() => {
+                              const spouseNode = nodes.find(n => n.data.id === spouse.id);
+                              if (spouseNode) {
+                                setSelectedNode(spouseNode);
+                                reactFlowInstance.setCenter(spouseNode.position.x, spouseNode.position.y, { zoom: 1.5, duration: 800 });
+                              }
+                            }}
+                            className="w-full flex items-center gap-3 p-3 bg-card border rounded-lg hover:border-primary/50 hover:shadow-sm transition-all text-left"
+                          >
+                            <div className={`w-9 h-9 rounded-full border-2 flex items-center justify-center text-sm font-bold flex-shrink-0 ${spouse.gender === 'female' ? 'bg-rose-500/20 text-rose-500 border-rose-500/30' : 'bg-sky-500/20 text-sky-500 border-sky-500/30'}`}>
+                              {spouse.firstName[0]}
+                            </div>
+                            <div>
+                              <p className="font-medium text-sm">{spouse.firstName} {spouse.lastName}</p>
+                              <p className="text-xs text-muted-foreground capitalize">{spouse.gender === 'male' ? 'Husband' : spouse.gender === 'female' ? 'Wife' : 'Spouse'}</p>
+                            </div>
+                          </button>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Siblings Section */}
+                    {(() => {
+                      const currentMember = selectedNode.data as FamilyMember;
+                      const siblings = members.filter(m => {
+                        if (m.id === currentMember.id) return false;
+                        if (currentMember.fatherId && m.fatherId === currentMember.fatherId) return true;
+                        if (currentMember.motherId && m.motherId === currentMember.motherId) return true;
+                        return false;
+                      });
+                      if (siblings.length === 0) return null;
+                      return (
+                        <div className="bg-muted/50 p-4 rounded-xl">
+                          <h4 className="font-semibold mb-3 flex items-center gap-2 text-sm">
+                            <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-violet-500/10 text-violet-500">
+                              👫
+                            </span>
+                            Siblings
+                            <span className="ml-auto text-xs font-normal text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
+                              {siblings.length}
+                            </span>
+                          </h4>
+                          <div className="space-y-2">
+                            {siblings.map(sibling => (
+                              <button
+                                key={sibling.id}
+                                onClick={() => {
+                                  const siblingNode = nodes.find(n => n.data.id === sibling.id);
+                                  if (siblingNode) {
+                                    setSelectedNode(siblingNode);
+                                    reactFlowInstance.setCenter(siblingNode.position.x, siblingNode.position.y, { zoom: 1.5, duration: 800 });
+                                  }
+                                }}
+                                className="w-full flex items-center gap-3 p-3 bg-card border rounded-lg hover:border-primary/50 hover:shadow-sm transition-all text-left"
+                              >
+                                <div className={`w-9 h-9 rounded-full border-2 flex items-center justify-center text-sm font-bold flex-shrink-0 ${sibling.gender === 'female' ? 'bg-rose-500/20 text-rose-500 border-rose-500/30' : 'bg-sky-500/20 text-sky-500 border-sky-500/30'}`}>
+                                  {sibling.firstName[0]}
+                                </div>
+                                <div>
+                                  <p className="font-medium text-sm">{sibling.firstName} {sibling.lastName}</p>
+                                  <p className="text-xs text-muted-foreground capitalize">{sibling.gender === 'male' ? 'Brother' : sibling.gender === 'female' ? 'Sister' : 'Sibling'}</p>
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </motion.div>
               )}
@@ -429,6 +528,13 @@ function Dashboard() {
           )}
         </SheetContent>
       </Sheet>
+
+      {/* Relationship Finder Modal */}
+      <RelationshipFinderModal
+        open={isRelationshipFinderOpen}
+        onOpenChange={setIsRelationshipFinderOpen}
+        members={members}
+      />
 
       {/* Delete Confirmation Alert */}
       <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>

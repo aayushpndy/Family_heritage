@@ -65,6 +65,45 @@ export const api = {
         200: z.object({ message: z.string() }),
       },
     },
+    forgotPassword: {
+      method: 'POST' as const,
+      path: '/api/auth/forgot-password',
+      input: z.object({
+        email: z.string().email(),
+      }),
+      responses: {
+        200: z.object({ message: z.string() }),
+        400: errorSchemas.validation,
+        404: errorSchemas.notFound,
+      },
+    },
+    verifyOtp: {
+      method: 'POST' as const,
+      path: '/api/auth/verify-otp',
+      input: z.object({
+        email: z.string().email(),
+        otp: z.string().min(6).max(6),
+      }),
+      responses: {
+        200: z.object({ message: z.string() }),
+        400: errorSchemas.validation,
+        401: z.object({ message: z.string() }),
+      },
+    },
+    resetPassword: {
+      method: 'POST' as const,
+      path: '/api/auth/reset-password',
+      input: z.object({
+        email: z.string().email(),
+        otp: z.string().min(6).max(6),
+        password: z.string().min(8),
+      }),
+      responses: {
+        200: z.object({ message: z.string() }),
+        400: errorSchemas.validation,
+        401: z.object({ message: z.string() }),
+      },
+    },
   },
   members: {
     list: {

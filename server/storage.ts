@@ -2,11 +2,12 @@ import { db } from "./db";
 import {
   familyMembers,
   users,
+  passwordResetTokens,
   type InsertFamilyMember,
   type FamilyMember,
   type User,
 } from "@shared/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, gt } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 
 export interface IStorage {
@@ -14,6 +15,12 @@ export interface IStorage {
   getUserByEmail(email: string): Promise<User | undefined>;
   getUserById(id: number): Promise<User | undefined>;
   createUser(email: string, passwordHash: string): Promise<User>;
+  updateUserPassword(userId: number, passwordHash: string): Promise<void>;
+  
+  // Password reset methods
+  createPasswordReset(email: string, otp: string): Promise<void>;
+  verifyOtp(email: string, otp: string): Promise<boolean>;
+  deletePasswordReset(email: string): Promise<void>;
   
   // Member methods (user-scoped)
   getMembers(userId: number): Promise<FamilyMember[]>;
@@ -37,6 +44,36 @@ export class DatabaseStorage implements IStorage {
   async createUser(email: string, passwordHash: string): Promise<User> {
     const [user] = await db.insert(users).values({ email, passwordHash }).returning();
     return user;
+  }
+
+  async updateUserPassword(userId: number, passwordHash: string): Promise<void> {
+    await db.update(users).set({ passwordHash }).where(eq(users.id, userId));
+  }
+
+  async createPasswordReset(email: string, otp: string): Promise<void> {
+    // Delete any existing tokens for this email
+    await db.delete(passwordResetTokens).where(eq(passwordResetTokens.email, email));
+    
+    // Create new token with 15 minute expiry
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+    await db.insert(passwordResetTokens).values({ email, otp, expiresAt });
+  }
+
+  async verifyOtp(email: string, otp: string): Promise<boolean> {
+    const [token] = await db
+      .select()
+      .from(passwordResetTokens)
+      .where(and(
+        eq(passwordResetTokens.email, email),
+        eq(passwordResetTokens.otp, otp),
+        gt(passwordResetTokens.expiresAt, new Date())
+      ));
+    
+    return !!token;
+  }
+
+  async deletePasswordReset(email: string): Promise<void> {
+    await db.delete(passwordResetTokens).where(eq(passwordResetTokens.email, email));
   }
 
   async getMembers(userId: number): Promise<FamilyMember[]> {
@@ -72,6 +109,16 @@ export class DatabaseStorage implements IStorage {
     await db
       .delete(familyMembers)
       .where(and(eq(familyMembers.id, id), eq(familyMembers.userId, userId)));
+  }
+
+  /**
+   * Internal helper: set a member's spouseId directly (used for bidirectional spouse sync).
+   */
+  async setSpouseId(memberId: number, spouseId: number | null): Promise<void> {
+    await db
+      .update(familyMembers)
+      .set({ spouseId })
+      .where(eq(familyMembers.id, memberId));
   }
 }
 
