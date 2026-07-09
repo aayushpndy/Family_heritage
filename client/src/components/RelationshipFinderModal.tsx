@@ -116,9 +116,34 @@ export function RelationshipFinderModal({
     return "bg-sky-500/20 text-sky-500 border-sky-500/30";
   };
 
+  const getBadgeColorClass = (type?: string) => {
+    switch(type) {
+      case 'sibling': return 'bg-emerald-500/15 text-emerald-600 border-emerald-500/30';
+      case 'cousin': return 'bg-blue-500/15 text-blue-600 border-blue-500/30';
+      case 'parent/child': return 'bg-purple-500/15 text-purple-600 border-purple-500/30';
+      case 'grandparent': return 'bg-amber-500/15 text-amber-600 border-amber-500/30';
+      case 'self': return 'bg-gray-500/15 text-gray-600 border-gray-500/30';
+      default: return 'bg-slate-500/15 text-slate-600 border-slate-500/30';
+    }
+  };
+
+  const handleRandomPair = () => {
+    if (members.length < 2) return;
+    const a = members[Math.floor(Math.random() * members.length)];
+    let b = members[Math.floor(Math.random() * members.length)];
+    let attempts = 0;
+    while (b.id === a.id && attempts < 10) {
+      b = members[Math.floor(Math.random() * members.length)];
+      attempts++;
+    }
+    selectPersonA(a);
+    selectPersonB(b);
+    setTimeout(() => setHasSearched(true), 150);
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[520px] max-h-[90vh] overflow-y-auto p-0 gap-0 border-border/50">
+      <DialogContent className="sm:max-w-[520px] max-h-[90vh] overflow-y-auto p-0 gap-0 border-border/50 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-primary/20 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-primary/40">
         {/* Header */}
         <div className="relative overflow-hidden p-6 pb-4">
           <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-accent/5" />
@@ -166,7 +191,7 @@ export function RelationshipFinderModal({
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -4 }}
                     transition={{ duration: 0.15 }}
-                    className="absolute z-50 w-full mt-1 bg-card border border-border rounded-lg shadow-xl max-h-[160px] overflow-y-auto"
+                    className="absolute z-[100] w-full mt-1 bg-background border border-border rounded-lg shadow-xl max-h-[160px] overflow-y-auto"
                   >
                     {filteredMembersA.map((m) => (
                       <button
@@ -230,7 +255,7 @@ export function RelationshipFinderModal({
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -4 }}
                     transition={{ duration: 0.15 }}
-                    className="absolute z-50 w-full mt-1 bg-card border border-border rounded-lg shadow-xl max-h-[160px] overflow-y-auto"
+                    className="absolute z-[100] w-full mt-1 bg-background border border-border rounded-lg shadow-xl max-h-[160px] overflow-y-auto"
                   >
                     {filteredMembersB.map((m) => (
                       <button
@@ -253,10 +278,18 @@ export function RelationshipFinderModal({
             </div>
           </div>
 
+          {/* Quick Examples */}
+          <div className="flex gap-2 justify-center pb-2">
+            <span className="text-xs font-semibold text-muted-foreground flex items-center mr-2">Quick try:</span>
+            <Button variant="secondary" size="sm" onClick={handleRandomPair} className="h-7 text-xs rounded-full px-3">
+              Random Pair
+            </Button>
+          </div>
+
           {/* Action Buttons */}
-          <div className="flex gap-2 pt-1">
+          <div className="flex gap-2 pt-1 border-t border-border/50">
             <Button
-              className="flex-1 rounded-xl shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all"
+              className="flex-1 rounded-xl shadow-lg shadow-primary/20 hover:shadow-primary/30 transition-all font-semibold"
               disabled={!personA || !personB}
               onClick={handleFind}
               data-testid="button-find-relationship"
@@ -266,7 +299,7 @@ export function RelationshipFinderModal({
             </Button>
             <Button
               variant="outline"
-              className="rounded-xl"
+              className="rounded-xl font-semibold"
               onClick={handleReset}
               data-testid="button-reset-relationship"
             >
@@ -287,91 +320,79 @@ export function RelationshipFinderModal({
                   <div className="relative overflow-hidden rounded-xl border border-border bg-gradient-to-br from-primary/5 via-card to-accent/5 p-5">
                     <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full -translate-y-1/2 translate-x-1/2" />
                     
-                    {/* Relationship label */}
-                    <div className="relative z-10 text-center space-y-3">
-                      <div className="flex items-center justify-center gap-3">
-                        {/* Person A avatar */}
-                        <div className="flex flex-col items-center gap-1">
-                          <div className={`w-10 h-10 rounded-full border-2 flex items-center justify-center text-sm font-bold ${getAvatarBg(personA!.gender)}`}>
-                            {personA!.firstName[0]}
-                          </div>
-                          <span className="text-xs text-muted-foreground font-medium max-w-[70px] truncate">
-                            {personA!.firstName}
-                          </span>
-                        </div>
-
-                        {/* Arrow with relationship */}
-                        <div className="flex flex-col items-center gap-0.5 flex-shrink-0">
-                          <motion.div
-                            initial={{ scaleX: 0 }}
-                            animate={{ scaleX: 1 }}
-                            transition={{ delay: 0.2, duration: 0.4 }}
-                            className="h-[2px] w-12 bg-gradient-to-r from-primary/40 to-accent/40 origin-left"
-                          />
-                        </div>
-
-                        {/* Person B avatar */}
-                        <div className="flex flex-col items-center gap-1">
-                          <div className={`w-10 h-10 rounded-full border-2 flex items-center justify-center text-sm font-bold ${getAvatarBg(personB!.gender)}`}>
-                            {personB!.firstName[0]}
-                          </div>
-                          <span className="text-xs text-muted-foreground font-medium max-w-[70px] truncate">
-                            {personB!.firstName}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Relationship badge */}
+                    <div className="relative z-10 flex flex-col items-center">
                       <motion.div
                         initial={{ scale: 0.8, opacity: 0 }}
                         animate={{ scale: 1, opacity: 1 }}
-                        transition={{ delay: 0.3, type: "spring", stiffness: 200 }}
+                        transition={{ delay: 0.1, type: "spring", stiffness: 200 }}
+                        className="mb-3"
                       >
-                        <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-primary/10 text-primary font-bold text-lg border border-primary/20">
+                        <span className={`inline-flex items-center gap-1.5 px-5 py-2 rounded-full font-bold text-lg border shadow-sm ${getBadgeColorClass(relationship.relationshipType)}`}>
                           <Sparkles className="w-4 h-4" />
                           {relationship.relationship}
                         </span>
                       </motion.div>
 
-                      {/* Sentence */}
                       <motion.p
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
-                        transition={{ delay: 0.5 }}
-                        className="text-sm text-muted-foreground leading-relaxed"
+                        transition={{ delay: 0.2 }}
+                        className="text-sm text-center text-muted-foreground leading-relaxed font-medium mb-6 px-4"
                       >
                         {relationship.sentence}
                       </motion.p>
 
-                      {/* Path display */}
-                      {relationship.path.length > 0 && (
-                        <motion.div
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          transition={{ delay: 0.6 }}
-                          className="flex items-center justify-center gap-1 flex-wrap"
-                        >
-                          <span className="text-xs text-muted-foreground/60">Path:</span>
-                          {relationship.path.map((step, i) => (
-                            <span key={i} className="flex items-center gap-1">
-                              <span className="text-xs px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-medium capitalize">
-                                {step}
-                              </span>
-                              {i < relationship.path.length - 1 && (
-                                <ArrowRight className="w-3 h-3 text-muted-foreground/40" />
-                              )}
-                            </span>
-                          ))}
-                        </motion.div>
+                      <div className="grid grid-cols-2 gap-3 w-full mb-6">
+                        <div className="bg-background/80 backdrop-blur border rounded-xl p-3 text-center shadow-sm">
+                          <span className="text-[10px] text-muted-foreground uppercase tracking-widest font-bold block mb-1">Gap</span>
+                          <div className="font-semibold text-sm">{relationship.generationGap} {Math.abs(relationship.generationGap) === 1 ? 'Gen' : 'Gens'}</div>
+                        </div>
+                        <div className="bg-background/80 backdrop-blur border rounded-xl p-3 text-center shadow-sm">
+                          <span className="text-[10px] text-muted-foreground uppercase tracking-widest font-bold block mb-1">Type</span>
+                          <div className="font-semibold text-sm capitalize">{relationship.relationshipType.replace('/', ' ')}</div>
+                        </div>
+                      </div>
+
+                      {/* Path Strip */}
+                      {relationship.pathMembers && relationship.pathMembers.length > 0 && (
+                        <div className="w-full">
+                          <span className="text-[10px] text-muted-foreground uppercase tracking-widest font-bold block mb-2 text-center">Connection Path</span>
+                          <div className="p-4 bg-background/80 backdrop-blur rounded-xl border flex flex-col gap-0 items-center overflow-y-auto overflow-x-hidden w-full shadow-inner max-h-[220px] relative [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-primary/20 [&::-webkit-scrollbar-thumb]:rounded-full hover:[&::-webkit-scrollbar-thumb]:bg-primary/40">
+                            {relationship.pathMembers.map((m: any, i: number) => (
+                              <div key={`${m.id}-${i}`} className="flex flex-col items-center w-full max-w-[200px]">
+                                <div className="flex items-center gap-4 w-full p-2 rounded-xl bg-card border shadow-sm relative z-10 transition-transform hover:scale-105">
+                                  <div className={`w-10 h-10 rounded-full border-2 shadow-sm flex items-center justify-center flex-shrink-0 ${
+                                      i === 0 || i === relationship.pathMembers.length - 1 
+                                        ? getAvatarBg(m.gender) + ' ring-2 ring-primary ring-offset-1 dark:ring-offset-background'
+                                        : getAvatarBg(m.gender)
+                                  }`}>
+                                    <span className="text-base font-bold">{m.firstName[0]}</span>
+                                  </div>
+                                  <div className="flex flex-col text-left overflow-hidden">
+                                     <span className="text-sm font-semibold truncate w-[110px]">{m.firstName} {m.lastName}</span>
+                                     <span className="text-[10px] text-muted-foreground capitalize">
+                                        {i === 0 ? "Initial Person" : relationship.path[i-1]}
+                                     </span>
+                                  </div>
+                                </div>
+                                
+                                {i < relationship.pathMembers.length - 1 && (
+                                  <div className="flex flex-col items-center justify-center h-8 w-full relative -my-1 z-0 relative group">
+                                     <div className="w-[3px] h-full bg-border" />
+                                     <ArrowRight className="w-4 h-4 text-primary bg-background absolute rotate-90 rounded-full p-[1px] shadow-sm border border-border" />
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </div>
                       )}
                     </div>
                   </div>
                 ) : (
                   <div className="text-center p-5 rounded-xl border border-border bg-muted/30">
-                    <p className="text-muted-foreground text-sm">
-                      {personA && personB && personA.id === personB.id
-                        ? "You selected the same person."
-                        : "No relationship found between these two members. They may not be connected in your family tree."}
+                    <p className="text-muted-foreground text-sm font-medium">
+                      No relationship found between these two members. They may not be connected in your family tree.
                     </p>
                   </div>
                 )}

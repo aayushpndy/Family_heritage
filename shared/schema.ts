@@ -40,6 +40,7 @@ export const familyMembers = pgTable("family_members", {
   fatherId: integer("father_id"),
   motherId: integer("mother_id"),
   spouseId: integer("spouse_id"),
+  marriageDate: date("marriage_date"),
   
   createdAt: timestamp("created_at").defaultNow(),
 });

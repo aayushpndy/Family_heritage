@@ -51,7 +51,7 @@ export async function registerRoutes(
   app.post(api.auth.register.path, async (req, res) => {
     try {
       const input = api.auth.register.input.parse(req.body);
-      
+
       const existingUser = await storage.getUserByEmail(input.email);
       if (existingUser) {
         return res.status(400).json({ message: "Email already registered" });
@@ -59,7 +59,7 @@ export async function registerRoutes(
 
       const passwordHash = await hashPassword(input.password);
       const user = await storage.createUser(input.email, passwordHash);
-      
+
       req.session.userId = user.id;
       res.status(201).json({ id: user.id, email: user.email });
     } catch (err) {
@@ -76,7 +76,7 @@ export async function registerRoutes(
   app.post(api.auth.login.path, async (req, res) => {
     try {
       const input = api.auth.login.input.parse(req.body);
-      
+
       const user = await storage.getUserByEmail(input.email);
       if (!user || !user.passwordHash) {
         return res.status(401).json({ message: "Invalid email or password" });
@@ -121,7 +121,7 @@ export async function registerRoutes(
   app.post(api.auth.forgotPassword.path, async (req, res) => {
     try {
       const input = api.auth.forgotPassword.input.parse(req.body);
-      
+
       const user = await storage.getUserByEmail(input.email);
       if (!user) {
         // Don't reveal if email exists for security
@@ -131,7 +131,7 @@ export async function registerRoutes(
       // Generate a 6-digit OTP
       const otp = Math.floor(100000 + Math.random() * 900000).toString();
       await storage.createPasswordReset(input.email, otp);
-      
+
       // Send OTP via email
       try {
         await sendOtpEmail(input.email, otp);
@@ -140,7 +140,7 @@ export async function registerRoutes(
         // Still return success for security, but log the error
         return res.status(200).json({ message: "If email exists, OTP will be sent" });
       }
-      
+
       res.json({ message: "If email exists, OTP has been sent" });
     } catch (err) {
       if (err instanceof z.ZodError) {
@@ -156,7 +156,7 @@ export async function registerRoutes(
   app.post(api.auth.verifyOtp.path, async (req, res) => {
     try {
       const input = api.auth.verifyOtp.input.parse(req.body);
-      
+
       const isValid = await storage.verifyOtp(input.email, input.otp);
       if (!isValid) {
         return res.status(401).json({ message: "Invalid or expired OTP" });
@@ -177,7 +177,7 @@ export async function registerRoutes(
   app.post(api.auth.resetPassword.path, async (req, res) => {
     try {
       const input = api.auth.resetPassword.input.parse(req.body);
-      
+
       const isValid = await storage.verifyOtp(input.email, input.otp);
       if (!isValid) {
         return res.status(401).json({ message: "Invalid or expired OTP" });

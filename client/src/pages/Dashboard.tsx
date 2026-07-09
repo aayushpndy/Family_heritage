@@ -18,16 +18,23 @@ import "reactflow/dist/style.css";
 import { motion, AnimatePresence } from "framer-motion";
 import { 
   Plus, Search, ZoomIn, ZoomOut, Download, 
-  Trash2, Edit2, Share2, Info, LogOut, Moon, Sun, GitCompareArrows
+  Trash2, Edit2, Share2, Info, LogOut, Moon, Sun, GitCompareArrows, BarChart3, Bell
 } from "lucide-react";
+
+import { differenceInDays, startOfDay, addYears } from "date-fns";
 
 import { useFamilyMembers, useCreateFamilyMember, useUpdateFamilyMember, useDeleteFamilyMember } from "@/hooks/use-family-members";
 import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/hooks/use-theme";
+import { useMemberProfile } from "@/hooks/use-member-profile";
 import FamilyMemberNode from "@/components/FamilyMemberNode";
 import { MemberForm } from "@/components/MemberForm";
 import { RelationshipFinderModal } from "@/components/RelationshipFinderModal";
+import { UpcomingEventsModal } from "@/components/UpcomingEventsModal";
+import MemberProfilePage from "@/components/MemberProfilePage";
+import FamilyStatsDashboard from "@/components/FamilyStatsDashboard";
 import { transformMembersToGraph, getLayoutedElements } from "@/lib/graph-utils";
+import { findRelationship } from "@/lib/relationship-finder";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -55,6 +62,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { FamilyMember } from "@shared/schema";
+
+const nodeTypes = {
+  familyMember: FamilyMemberNode,
+};
 
 // Wrapper to provide ReactFlow context
 export default function DashboardWrapper() {
@@ -90,8 +101,236 @@ function Dashboard() {
   const [searchTerm, setSearchTerm] = useState("");
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isRelationshipFinderOpen, setIsRelationshipFinderOpen] = useState(false);
+  const [isStatsDashboardOpen, setIsStatsDashboardOpen] = useState(false);
+  const [isEventsModalOpen, setIsEventsModalOpen] = useState(false);
+  const [relationshipLabels, setRelationshipLabels] = useState<Map<number, string>>(new Map());
+  const [totalRelationsCount, setTotalRelationsCount] = useState(0);
 
-  const nodeTypes = useMemo(() => ({ familyMember: FamilyMemberNode }), []);
+  // Compute if we have any upcoming events strictly within 30 days
+  const hasUpcomingEvents = useMemo(() => {
+    if (!members.length) return false;
+    const today = startOfDay(new Date());
+    return members.some((m) => {
+      if (m.deathDate) return false;
+      if (m.birthDate) {
+        const bdate = new Date(m.birthDate);
+        let nextBday = new Date(today.getFullYear(), bdate.getMonth(), bdate.getDate());
+        if (nextBday < today) nextBday = addYears(nextBday, 1);
+        if (differenceInDays(nextBday, today) <= 30) return true;
+      }
+      if (m.marriageDate && m.spouseId) {
+        const mdate = new Date(m.marriageDate);
+        let nextAnniv = new Date(today.getFullYear(), mdate.getMonth(), mdate.getDate());
+        if (nextAnniv < today) nextAnniv = addYears(nextAnniv, 1);
+        if (differenceInDays(nextAnniv, today) <= 30) return true;
+      }
+      return false;
+    });
+  }, [members]);
+  
+  // Member Profile Page State
+  const { state: profileState, actions: profileActions } = useMemberProfile();
+
+  // Helper function: Get ONLY direct related members (spouse, parents, children) for profile display
+  const getDirectRelations = (member: FamilyMember): FamilyMember[] => {
+    const related = new Map<number, FamilyMember>();
+
+    // Spouse only
+    if (member.spouseId) {
+      const spouse = members.find((m) => m.id === member.spouseId);
+      if (spouse) related.set(spouse.id, spouse);
+    }
+
+    // Parents only
+    if (member.fatherId) {
+      const father = members.find((m) => m.id === member.fatherId);
+      if (father) related.set(father.id, father);
+    }
+    if (member.motherId) {
+      const mother = members.find((m) => m.id === member.motherId);
+      if (mother) related.set(mother.id, mother);
+    }
+
+    // Children only
+    const children = members.filter(
+      (m) => m.fatherId === member.id || m.motherId === member.id
+    );
+    children.forEach((c) => related.set(c.id, c));
+
+    return Array.from(related.values());
+  };
+
+  // Helper function: Get ALL related members for relation count (includes siblings, grandchildren, etc.)
+  const getAllRelatedMembers = (member: FamilyMember): FamilyMember[] => {
+    const related = new Map<number, FamilyMember>();
+
+    // 1. Spouse
+    if (member.spouseId) {
+      const spouse = members.find((m) => m.id === member.spouseId);
+      if (spouse) related.set(spouse.id, spouse);
+    }
+
+    // 2. Parents
+    if (member.fatherId) {
+      const father = members.find((m) => m.id === member.fatherId);
+      if (father) related.set(father.id, father);
+    }
+    if (member.motherId) {
+      const mother = members.find((m) => m.id === member.motherId);
+      if (mother) related.set(mother.id, mother);
+    }
+
+    // 3. Children
+    const children = members.filter(
+      (m) => m.fatherId === member.id || m.motherId === member.id
+    );
+    children.forEach((c) => related.set(c.id, c));
+
+    // 4. Siblings (same father or mother)
+    const siblings = members.filter((m) => {
+      if (m.id === member.id) return false;
+      if (member.fatherId && m.fatherId === member.fatherId) return true;
+      if (member.motherId && m.motherId === member.motherId) return true;
+      return false;
+    });
+    siblings.forEach((s) => related.set(s.id, s));
+
+    // 5. Grandparents
+    const parents = [member.fatherId, member.motherId].filter(Boolean);
+    parents.forEach((parentId) => {
+      const parent = members.find((m) => m.id === parentId);
+      if (parent) {
+        if (parent.fatherId) {
+          const grandpa = members.find((m) => m.id === parent.fatherId);
+          if (grandpa) related.set(grandpa.id, grandpa);
+        }
+        if (parent.motherId) {
+          const grandma = members.find((m) => m.id === parent.motherId);
+          if (grandma) related.set(grandma.id, grandma);
+        }
+      }
+    });
+
+    // 6. Grandchildren
+    children.forEach((child) => {
+      const grandchildren = members.filter(
+        (m) => m.fatherId === child.id || m.motherId === child.id
+      );
+      grandchildren.forEach((gc) => related.set(gc.id, gc));
+    });
+
+    // 7. Aunts/Uncles (siblings of parents)
+    parents.forEach((parentId) => {
+      const parent = members.find((m) => m.id === parentId);
+      if (parent) {
+        // Get aunts/uncles from paternal side
+        if (parent.fatherId) {
+          const patGrandpa = members.find((m) => m.id === parent.fatherId);
+          if (patGrandpa) {
+            const auntsUncles = members.filter(
+              (m) => (m.fatherId === patGrandpa.id || m.motherId === patGrandpa.id) && m.id !== parent.id
+            );
+            auntsUncles.forEach((au) => related.set(au.id, au));
+          }
+        }
+        // Get aunts/uncles from maternal side
+        if (parent.motherId) {
+          const matGrandma = members.find((m) => m.id === parent.motherId);
+          if (matGrandma) {
+            const auntsUncles = members.filter(
+              (m) => (m.fatherId === matGrandma.id || m.motherId === matGrandma.id) && m.id !== parent.id
+            );
+            auntsUncles.forEach((au) => related.set(au.id, au));
+          }
+        }
+      }
+    });
+
+    // 8. Cousins (children of aunts/uncles)
+    const auntsUncles = Array.from(related.values()).filter((m) => {
+      // Check if this person is an aunt/uncle (sibling of parent)
+      const isAuntUncle = parents.some((parentId) => {
+        const parent = members.find((p) => p.id === parentId);
+        if (!parent) return false;
+        if (parent.fatherId && m.fatherId === parent.fatherId) return true;
+        if (parent.motherId && m.motherId === parent.motherId) return true;
+        return false;
+      });
+      return isAuntUncle;
+    });
+
+    auntsUncles.forEach((au) => {
+      const cousins = members.filter(
+        (m) => m.fatherId === au.id || m.motherId === au.id
+      );
+      cousins.forEach((c) => related.set(c.id, c));
+    });
+
+    // Remove self from map
+    related.delete(member.id);
+
+    return Array.from(related.values());
+  };
+
+  // Helper function: Calculate generation number
+  const calculateGeneration = (member: FamilyMember): number => {
+    let generation = 1;
+    let currentMember: FamilyMember | undefined = member;
+
+    while (currentMember) {
+      const parent: FamilyMember | undefined = currentMember.fatherId
+        ? members.find((m) => m.id === currentMember!.fatherId)
+        : currentMember.motherId
+          ? members.find((m) => m.id === currentMember!.motherId)
+          : undefined;
+
+      if (!parent) break;
+      generation++;
+      currentMember = parent;
+    }
+
+    return generation;
+  };
+
+  // Helper function: Get relationship label for a member from main member
+  const getRelationshipLabel = (mainMember: FamilyMember, relatedMember: FamilyMember): string => {
+    // Spouse/Wife/Husband
+    if (mainMember.spouseId === relatedMember.id) {
+      return relatedMember.gender === 'female' ? 'Wife' : 'Husband';
+    }
+    // Father/Mother
+    if (mainMember.fatherId === relatedMember.id) return 'Father';
+    if (mainMember.motherId === relatedMember.id) return 'Mother';
+    // Son/Daughter
+    if (relatedMember.fatherId === mainMember.id || relatedMember.motherId === mainMember.id) {
+      return relatedMember.gender === 'female' ? 'Daughter' : 'Son';
+    }
+    // Grandfather/Grandmother
+    const parent = members.find((m) => m.id === mainMember.fatherId || m.id === mainMember.motherId);
+    if (parent) {
+      if (relatedMember.id === parent.fatherId) return 'Grandfather';
+      if (relatedMember.id === parent.motherId) return 'Grandmother';
+    }
+    // Grandson/Granddaughter
+    const parentOfRelated = members.find((m) => m.id === relatedMember.fatherId || m.id === relatedMember.motherId);
+    if (parentOfRelated) {
+      const grandparent = members.find((m) => m.id === mainMember.fatherId || m.id === mainMember.motherId);
+      if (grandparent && parentOfRelated.id === grandparent.id) {
+        return relatedMember.gender === 'female' ? 'Granddaughter' : 'Grandson';
+      }
+    }
+    // Brother/Sister
+    if ((mainMember.fatherId === relatedMember.fatherId || mainMember.motherId === relatedMember.motherId) && mainMember.id !== relatedMember.id) {
+      return relatedMember.gender === 'female' ? 'Sister' : 'Brother';
+    }
+    // In-laws (spouse's family)
+    if (mainMember.spouseId) {
+      const spouse = members.find((m) => m.id === mainMember.spouseId);
+      if (spouse && relatedMember.id === spouse.fatherId) return 'Father-in-law';
+      if (spouse && relatedMember.id === spouse.motherId) return 'Mother-in-law';
+    }
+    return 'Relative';
+  };
 
   // Update graph when data changes
   useEffect(() => {
@@ -107,12 +346,24 @@ function Dashboard() {
     }
   }, [members]);
 
-  // Handle Node Selection
+  // Handle Node Selection - Only open MemberProfilePage
   const onNodeClick = useCallback((_: React.MouseEvent, node: Node) => {
-    setSelectedNode(node);
-    setIsSheetOpen(true);
-    setIsEditing(false); // Reset edit mode when selecting new node
-  }, []);
+    const memberData = node.data as FamilyMember;
+    const allRelations = getAllRelatedMembers(memberData);
+    const generation = calculateGeneration(memberData);
+    
+    // Compute relationship labels for each relation
+    const labels = new Map<number, string>();
+    allRelations.forEach((relation) => {
+      const relResult = findRelationship(memberData.id, relation.id, members);
+      labels.set(relation.id, relResult ? relResult.relationship : 'Relative');
+    });
+    setRelationshipLabels(labels);
+    setTotalRelationsCount(allRelations.length);
+
+    // Open profile with all relations so they are shown in the sidebar
+    profileActions.openProfile(memberData, allRelations, generation);
+  }, [members, profileActions]);
 
   // Handle Search
   const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -249,6 +500,34 @@ function Dashboard() {
                data-testid="button-relationship-finder"
              >
                <GitCompareArrows className="w-5 h-5" />
+             </Button>
+             {/* Events Notification Button */}
+             <Button
+               size="icon"
+               variant="ghost"
+               className="rounded-lg relative"
+               onClick={() => setIsEventsModalOpen(true)}
+               title="Upcoming Events"
+               data-testid="button-events-modal"
+             >
+               <Bell className="w-5 h-5" />
+               {hasUpcomingEvents && (
+                 <span className="absolute top-2 right-2.5 w-2 h-2 bg-red-500 rounded-full border-1 border-background">
+                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                 </span>
+               )}
+             </Button>
+
+             {/* Family Stats Button */}
+             <Button 
+               size="icon" 
+               variant="ghost"
+               className="rounded-lg"
+               onClick={() => setIsStatsDashboardOpen(true)}
+               title="View family statistics"
+               data-testid="button-stats-dashboard"
+             >
+               <BarChart3 className="w-5 h-5" />
              </Button>
 
              {/* Desktop Add Button */}
@@ -536,6 +815,41 @@ function Dashboard() {
         members={members}
       />
 
+      {/* Member Profile Page */}
+      {profileState.isOpen && (
+        <MemberProfilePage
+          member={profileState.selectedMember}
+          onClose={profileActions.closeProfile}
+          relations={profileState.relations}
+          relationshipLabels={relationshipLabels}
+          totalRelationsCount={totalRelationsCount}
+          generationNumber={profileState.generationNumber}
+          onEdit={() => {
+            // Close profile page and open sheet for editing
+            profileActions.closeProfile();
+            if (profileState.selectedMember) {
+              const nodeData = profileState.selectedMember;
+              setSelectedNode({
+                id: nodeData.id.toString(),
+                data: nodeData,
+                position: { x: 0, y: 0 },
+              } as Node);
+              setIsEditing(true);
+              setIsSheetOpen(true);
+            }
+          }}
+          onAddRelation={() => {
+            // TODO: Open add relation modal
+            console.log('Add relation to:', profileState.selectedMember?.firstName);
+          }}
+          onShare={() => {
+            // TODO: Open share dialog
+            const name = `${profileState.selectedMember?.firstName} ${profileState.selectedMember?.lastName}`;
+            console.log('Share profile:', name);
+          }}
+        />
+      )}
+
       {/* Delete Confirmation Alert */}
       <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
         <AlertDialogContent>
@@ -557,6 +871,19 @@ function Dashboard() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Family Statistics Dashboard */}
+      <FamilyStatsDashboard
+        members={members}
+        open={isStatsDashboardOpen}
+        onOpenChange={setIsStatsDashboardOpen}
+      />
+
+      <UpcomingEventsModal
+         open={isEventsModalOpen}
+         onOpenChange={setIsEventsModalOpen}
+         members={members}
+      />
     </div>
   );
 }

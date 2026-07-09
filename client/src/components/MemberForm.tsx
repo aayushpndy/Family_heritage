@@ -32,6 +32,7 @@ const formSchema = insertFamilyMemberSchema.extend({
   fatherId: z.coerce.number().optional(),
   motherId: z.coerce.number().optional(),
   spouseId: z.coerce.number().optional(),
+  marriageDate: z.coerce.date().optional().or(z.string().transform((val) => val === "" ? undefined : new Date(val))),
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -48,7 +49,7 @@ export function MemberForm({ initialData, onSubmit, isSubmitting, onCancel }: Me
   const [photoPreview, setPhotoPreview] = useState<string | null>(initialData?.photoUrl || null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  
+
   // Filter out self from potential relations
   const potentialRelations = members.filter(m => m.id !== initialData?.id);
 
@@ -65,6 +66,7 @@ export function MemberForm({ initialData, onSubmit, isSubmitting, onCancel }: Me
       fatherId: initialData?.fatherId || undefined,
       motherId: initialData?.motherId || undefined,
       spouseId: initialData?.spouseId || undefined,
+      marriageDate: initialData?.marriageDate ? new Date(initialData.marriageDate).toISOString().split('T')[0] as any : "",
     },
   });
 
@@ -241,10 +243,10 @@ export function MemberForm({ initialData, onSubmit, isSubmitting, onCancel }: Me
             <FormItem>
               <FormLabel>Notes / Biography</FormLabel>
               <FormControl>
-                <Textarea 
-                  placeholder="Tell their story..." 
-                  className="resize-none min-h-[100px]" 
-                  {...field} 
+                <Textarea
+                  placeholder="Tell their story..."
+                  className="resize-none min-h-[100px]"
+                  {...field}
                   value={field.value || ''}
                 />
               </FormControl>
@@ -255,7 +257,7 @@ export function MemberForm({ initialData, onSubmit, isSubmitting, onCancel }: Me
 
         <div className="space-y-4 pt-4 border-t">
           <h4 className="font-medium text-sm text-muted-foreground">Family Relationships</h4>
-          
+
           <div className="grid grid-cols-2 gap-4">
             <FormField
               control={form.control}
@@ -263,8 +265,8 @@ export function MemberForm({ initialData, onSubmit, isSubmitting, onCancel }: Me
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Father</FormLabel>
-                  <Select 
-                    onValueChange={(val) => field.onChange(val ? Number(val) : undefined)} 
+                  <Select
+                    onValueChange={(val) => field.onChange(val ? Number(val) : undefined)}
                     value={field.value ? String(field.value) : undefined}
                   >
                     <FormControl>
@@ -272,15 +274,15 @@ export function MemberForm({ initialData, onSubmit, isSubmitting, onCancel }: Me
                         <SelectValue placeholder="Select father..." />
                       </SelectTrigger>
                     </FormControl>
-                    <SelectContent>
+                    <SelectContent className="bg-background z-[100]">
                       <SelectItem value="0">None</SelectItem>
                       {potentialRelations
                         .filter(m => m.gender === 'male')
                         .map(m => (
-                        <SelectItem key={m.id} value={String(m.id)}>
-                          {m.firstName} {m.lastName}
-                        </SelectItem>
-                      ))}
+                          <SelectItem key={m.id} value={String(m.id)}>
+                            {m.firstName} {m.lastName}
+                          </SelectItem>
+                        ))}
                     </SelectContent>
                   </Select>
                 </FormItem>
@@ -293,8 +295,8 @@ export function MemberForm({ initialData, onSubmit, isSubmitting, onCancel }: Me
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Mother</FormLabel>
-                  <Select 
-                    onValueChange={(val) => field.onChange(val ? Number(val) : undefined)} 
+                  <Select
+                    onValueChange={(val) => field.onChange(val ? Number(val) : undefined)}
                     value={field.value ? String(field.value) : undefined}
                   >
                     <FormControl>
@@ -302,49 +304,64 @@ export function MemberForm({ initialData, onSubmit, isSubmitting, onCancel }: Me
                         <SelectValue placeholder="Select mother..." />
                       </SelectTrigger>
                     </FormControl>
-                    <SelectContent>
+                    <SelectContent className="bg-background z-[100]">
                       <SelectItem value="0">None</SelectItem>
                       {potentialRelations
                         .filter(m => m.gender === 'female')
                         .map(m => (
-                        <SelectItem key={m.id} value={String(m.id)}>
-                          {m.firstName} {m.lastName}
-                        </SelectItem>
-                      ))}
+                          <SelectItem key={m.id} value={String(m.id)}>
+                            {m.firstName} {m.lastName}
+                          </SelectItem>
+                        ))}
                     </SelectContent>
                   </Select>
                 </FormItem>
               )}
             />
           </div>
-          
-           <FormField
+
+          <FormField
+            control={form.control}
+            name="spouseId"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Spouse</FormLabel>
+                <Select
+                  onValueChange={(val) => field.onChange(val ? Number(val) : undefined)}
+                  value={field.value ? String(field.value) : undefined}
+                >
+                  <FormControl>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select spouse..." />
+                    </SelectTrigger>
+                  </FormControl>
+                  <SelectContent className="bg-background z-[100]">
+                    <SelectItem value="0">None</SelectItem>
+                    {potentialRelations.map(m => (
+                      <SelectItem key={m.id} value={String(m.id)}>
+                        {m.firstName} {m.lastName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </FormItem>
+            )}
+          />
+          {form.watch("spouseId") && Number(form.watch("spouseId")) !== 0 ? (
+            <FormField
               control={form.control}
-              name="spouseId"
+              name="marriageDate"
               render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Spouse</FormLabel>
-                  <Select 
-                    onValueChange={(val) => field.onChange(val ? Number(val) : undefined)} 
-                    value={field.value ? String(field.value) : undefined}
-                  >
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select spouse..." />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="0">None</SelectItem>
-                      {potentialRelations.map(m => (
-                        <SelectItem key={m.id} value={String(m.id)}>
-                          {m.firstName} {m.lastName}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                <FormItem className="mt-4">
+                  <FormLabel>Marriage Date</FormLabel>
+                  <FormControl>
+                    <Input type="date" {...field} value={field.value ? String(field.value) : ''} />
+                  </FormControl>
+                  <FormMessage />
                 </FormItem>
               )}
             />
+          ) : null}
         </div>
 
         <div className="flex gap-2 justify-end pt-4">

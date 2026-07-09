@@ -16,453 +16,118 @@ export type RelationshipPath = RelationshipStep[];
 export interface RelationshipResult {
   relationship: string;
   path: RelationshipPath;
+  pathMembers: FamilyMember[];
   sentence: string;
   targetGender: string;
+  generationGap: number;
+  relationshipType: "parent/child" | "grandparent" | "sibling" | "cousin" | "other" | "self";
 }
 
 // ============================================================================
-// RELATIONSHIP MAP
+// DYNAMIC RELATIONSHIP LOGIC
 // ============================================================================
 
-/**
- * Maps a path signature to a relationship label.
- * Key format: comma-separated steps, e.g. "father" or "father,father"
- * Value: [maleLabel, femaleLabel, neutralLabel]
- */
-const relationshipMap: Record<string, [string, string, string]> = {
-  // ==========================================
-  // SELF
-  // ==========================================
-  "": ["Self", "Self", "Self"],
+function computeDynamicRelationship(
+  path: RelationshipPath,
+  targetGender: string
+): { label: string; sentence: string; type: RelationshipResult["relationshipType"]; generationGap: number } {
+  // Return Self if empty path
+  if (path.length === 0) {
+    return { label: "Self", sentence: "is you", type: "self", generationGap: 0 };
+  }
 
-  // ==========================================
-  // DIRECT PARENTS
-  // ==========================================
-  father: ["Father", "Father", "Parent"],
-  mother: ["Mother", "Mother", "Parent"],
+  const isInLaw = path[0] === 'spouse' || path[path.length - 1] === 'spouse';
+  const bloodPath = path.filter(p => p !== 'spouse');
+  
+  let up = 0;
+  let down = 0;
+  let invalid = false;
+  
+  let i = 0;
+  while (i < bloodPath.length && (bloodPath[i] === 'father' || bloodPath[i] === 'mother')) {
+    up++;
+    i++;
+  }
+  while (i < bloodPath.length && bloodPath[i] === 'child') {
+    down++;
+    i++;
+  }
+  
+  if (i < bloodPath.length) {
+    // Path goes up then down then up again, etc. Not a standard direct relative path.
+    invalid = true;
+  }
 
-  // ==========================================
-  // DIRECT CHILDREN
-  // ==========================================
-  child: ["Son", "Daughter", "Child"],
+  let baseLabel = "";
+  let type: RelationshipResult["relationshipType"] = "other";
+  
+  if (bloodPath.length === 0) {
+    baseLabel = targetGender === 'female' ? "Wife" : targetGender === "male" ? "Husband" : "Spouse";
+    type = "other";
+  } else if (!invalid) {
+    if (up === 1 && down === 0) {
+      baseLabel = targetGender === 'female' ? "Mother" : targetGender === "male" ? "Father" : "Parent";
+      type = "parent/child";
+    } else if (up === 0 && down === 1) {
+      baseLabel = targetGender === 'female' ? "Daughter" : targetGender === "male" ? "Son" : "Child";
+      type = "parent/child";
+    } else if (up >= 2 && down === 0) {
+      const greatCount = up - 2;
+      const prefix = greatCount > 0 ? "Great-".repeat(greatCount) : "";
+      const labelType = targetGender === 'female' ? "Grandmother" : targetGender === "male" ? "Grandfather" : "Grandparent";
+      baseLabel = prefix + labelType;
+      type = "grandparent";
+    } else if (up === 0 && down >= 2) {
+      const greatCount = down - 2;
+      const prefix = greatCount > 0 ? "Great-".repeat(greatCount) : "";
+      const labelType = targetGender === 'female' ? "Granddaughter" : targetGender === "male" ? "Grandson" : "Grandchild";
+      baseLabel = prefix + labelType;
+      type = "grandparent";
+    } else if (up === 1 && down === 1) {
+      baseLabel = targetGender === 'female' ? "Sister" : targetGender === "male" ? "Brother" : "Sibling";
+      type = "sibling";
+    } else if (up >= 2 && down === 1) {
+      const greatCount = up - 2;
+      const prefix = greatCount > 0 ? "Great-".repeat(greatCount) : "";
+      const labelType = targetGender === 'female' ? "Aunt" : targetGender === "male" ? "Uncle" : "Aunt/Uncle";
+      baseLabel = prefix + labelType;
+      type = "other";
+    } else if (up === 1 && down >= 2) {
+      const greatCount = down - 2;
+      const prefix = greatCount > 0 ? "Great-".repeat(greatCount) : "";
+      const labelType = targetGender === 'female' ? "Niece" : targetGender === "male" ? "Nephew" : "Niece/Nephew";
+      baseLabel = prefix + labelType;
+      type = "other";
+    } else if (up >= 2 && down >= 2) {
+      const cousinDegree = Math.min(up, down) - 1;
+      const removed = Math.abs(up - down);
+      
+      const ordinals = ["", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th"];
+      const degreeStr = cousinDegree < ordinals.length ? ordinals[cousinDegree] : `${cousinDegree}th`;
+      
+      if (removed === 0) {
+         baseLabel = `${degreeStr} Cousin`;
+      } else {
+         baseLabel = `${degreeStr} Cousin ${removed}x removed`;
+      }
+      type = "cousin";
+    }
+  }
 
-  // ==========================================
-  // SPOUSE
-  // ==========================================
-  spouse: ["Husband", "Wife", "Spouse"],
+  if (!baseLabel) {
+    baseLabel = `Relative (${path.length} steps)`;
+  }
 
-  // ==========================================
-  // GRANDPARENTS
-  // ==========================================
-  "father,father": ["Grandfather", "Grandfather", "Grandparent"],
-  "father,mother": ["Grandmother", "Grandmother", "Grandparent"],
-  "mother,father": ["Grandfather", "Grandfather", "Grandparent"],
-  "mother,mother": ["Grandmother", "Grandmother", "Grandparent"],
+  if (isInLaw && bloodPath.length > 0) {
+    baseLabel += "-in-law";
+  }
+  
+  let sentence = `is your ${baseLabel.toLowerCase()}`;
+  if (baseLabel.startsWith("Relative")) sentence = `is distantly related to you`;
+  if (baseLabel === "Self") sentence = `is you`;
 
-  // ==========================================
-  // GRANDCHILDREN
-  // ==========================================
-  "child,child": ["Grandson", "Granddaughter", "Grandchild"],
-
-  // ==========================================
-  // SIBLINGS
-  // ==========================================
-  "father,child": ["Brother", "Sister", "Sibling"],
-  "mother,child": ["Brother", "Sister", "Sibling"],
-
-  // ==========================================
-  // UNCLE / AUNT (parent's sibling)
-  // ==========================================
-  "father,father,child": ["Uncle", "Aunt", "Uncle/Aunt"],
-  "father,mother,child": ["Uncle", "Aunt", "Uncle/Aunt"],
-  "mother,father,child": ["Uncle", "Aunt", "Uncle/Aunt"],
-  "mother,mother,child": ["Uncle", "Aunt", "Uncle/Aunt"],
-
-  // ==========================================
-  // UNCLE / AUNT BY MARRIAGE (parent's sibling's spouse)
-  // ==========================================
-  "father,father,child,spouse": ["Uncle", "Aunt", "Uncle/Aunt"],
-  "father,mother,child,spouse": ["Uncle", "Aunt", "Uncle/Aunt"],
-  "mother,father,child,spouse": ["Uncle", "Aunt", "Uncle/Aunt"],
-  "mother,mother,child,spouse": ["Uncle", "Aunt", "Uncle/Aunt"],
-
-  // ==========================================
-  // NEPHEW / NIECE (sibling's child)
-  // ==========================================
-  "father,child,child": ["Nephew", "Niece", "Nephew/Niece"],
-  "mother,child,child": ["Nephew", "Niece", "Nephew/Niece"],
-
-  // ==========================================
-  // COUSIN (parent's sibling's child)
-  // ==========================================
-  "father,father,child,child": ["Cousin", "Cousin", "Cousin"],
-  "father,mother,child,child": ["Cousin", "Cousin", "Cousin"],
-  "mother,father,child,child": ["Cousin", "Cousin", "Cousin"],
-  "mother,mother,child,child": ["Cousin", "Cousin", "Cousin"],
-
-  // ==========================================
-  // GREAT-GRANDPARENTS
-  // ==========================================
-  "father,father,father": [
-    "Great-grandfather",
-    "Great-grandfather",
-    "Great-grandparent",
-  ],
-  "father,father,mother": [
-    "Great-grandmother",
-    "Great-grandmother",
-    "Great-grandparent",
-  ],
-  "father,mother,father": [
-    "Great-grandfather",
-    "Great-grandfather",
-    "Great-grandparent",
-  ],
-  "father,mother,mother": [
-    "Great-grandmother",
-    "Great-grandmother",
-    "Great-grandparent",
-  ],
-  "mother,father,father": [
-    "Great-grandfather",
-    "Great-grandfather",
-    "Great-grandparent",
-  ],
-  "mother,father,mother": [
-    "Great-grandmother",
-    "Great-grandmother",
-    "Great-grandparent",
-  ],
-  "mother,mother,father": [
-    "Great-grandfather",
-    "Great-grandfather",
-    "Great-grandparent",
-  ],
-  "mother,mother,mother": [
-    "Great-grandmother",
-    "Great-grandmother",
-    "Great-grandparent",
-  ],
-
-  // ==========================================
-  // GREAT-GRANDCHILDREN
-  // ==========================================
-  "child,child,child": [
-    "Great-grandson",
-    "Great-granddaughter",
-    "Great-grandchild",
-  ],
-
-  // ==========================================
-  // IN-LAWS: PARENT-IN-LAW (spouse's parents)
-  // ==========================================
-  "spouse,father": ["Father-in-law", "Father-in-law", "Parent-in-law"],
-  "spouse,mother": ["Mother-in-law", "Mother-in-law", "Parent-in-law"],
-
-  // ==========================================
-  // IN-LAWS: CHILD-IN-LAW (child's spouse)
-  // ==========================================
-  "child,spouse": ["Son-in-law", "Daughter-in-law", "Child-in-law"],
-
-  // ==========================================
-  // IN-LAWS: SIBLING-IN-LAW
-  // (spouse's siblings OR sibling's spouse)
-  // ==========================================
-  // Spouse's brother/sister (via spouse's parent)
-  "spouse,father,child": [
-    "Brother-in-law",
-    "Sister-in-law",
-    "Sibling-in-law",
-  ],
-  "spouse,mother,child": [
-    "Brother-in-law",
-    "Sister-in-law",
-    "Sibling-in-law",
-  ],
-  // Sibling's spouse (via parent's child)
-  "father,child,spouse": [
-    "Brother-in-law",
-    "Sister-in-law",
-    "Sibling-in-law",
-  ],
-  "mother,child,spouse": [
-    "Brother-in-law",
-    "Sister-in-law",
-    "Sibling-in-law",
-  ],
-
-  // ==========================================
-  // IN-LAWS: GRANDPARENT-IN-LAW (spouse's grandparents)
-  // ==========================================
-  "spouse,father,father": [
-    "Grandfather-in-law",
-    "Grandfather-in-law",
-    "Grandparent-in-law",
-  ],
-  "spouse,father,mother": [
-    "Grandmother-in-law",
-    "Grandmother-in-law",
-    "Grandparent-in-law",
-  ],
-  "spouse,mother,father": [
-    "Grandfather-in-law",
-    "Grandfather-in-law",
-    "Grandparent-in-law",
-  ],
-  "spouse,mother,mother": [
-    "Grandmother-in-law",
-    "Grandmother-in-law",
-    "Grandparent-in-law",
-  ],
-
-  // ==========================================
-  // IN-LAWS: GRANDCHILD-IN-LAW (grandchild's spouse)
-  // ==========================================
-  "child,child,spouse": [
-    "Grandson-in-law",
-    "Granddaughter-in-law",
-    "Grandchild-in-law",
-  ],
-
-  // ==========================================
-  // IN-LAWS: NEPHEW/NIECE-IN-LAW (nephew/niece's spouse)
-  // ==========================================
-  "father,child,child,spouse": [
-    "Nephew-in-law",
-    "Niece-in-law",
-    "Nephew/Niece-in-law",
-  ],
-  "mother,child,child,spouse": [
-    "Nephew-in-law",
-    "Niece-in-law",
-    "Nephew/Niece-in-law",
-  ],
-
-  // ==========================================
-  // IN-LAWS: UNCLE/AUNT-IN-LAW (spouse's uncle/aunt)
-  // ==========================================
-  "spouse,father,father,child": [
-    "Uncle-in-law",
-    "Aunt-in-law",
-    "Uncle/Aunt-in-law",
-  ],
-  "spouse,father,mother,child": [
-    "Uncle-in-law",
-    "Aunt-in-law",
-    "Uncle/Aunt-in-law",
-  ],
-  "spouse,mother,father,child": [
-    "Uncle-in-law",
-    "Aunt-in-law",
-    "Uncle/Aunt-in-law",
-  ],
-  "spouse,mother,mother,child": [
-    "Uncle-in-law",
-    "Aunt-in-law",
-    "Uncle/Aunt-in-law",
-  ],
-
-  // ==========================================
-  // IN-LAWS: COUSIN-IN-LAW (cousin's spouse OR spouse's cousin)
-  // ==========================================
-  // Cousin's spouse
-  "father,father,child,child,spouse": [
-    "Cousin-in-law",
-    "Cousin-in-law",
-    "Cousin-in-law",
-  ],
-  "father,mother,child,child,spouse": [
-    "Cousin-in-law",
-    "Cousin-in-law",
-    "Cousin-in-law",
-  ],
-  "mother,father,child,child,spouse": [
-    "Cousin-in-law",
-    "Cousin-in-law",
-    "Cousin-in-law",
-  ],
-  "mother,mother,child,child,spouse": [
-    "Cousin-in-law",
-    "Cousin-in-law",
-    "Cousin-in-law",
-  ],
-  // Spouse's cousin
-  "spouse,father,father,child,child": [
-    "Cousin-in-law",
-    "Cousin-in-law",
-    "Cousin-in-law",
-  ],
-  "spouse,father,mother,child,child": [
-    "Cousin-in-law",
-    "Cousin-in-law",
-    "Cousin-in-law",
-  ],
-  "spouse,mother,father,child,child": [
-    "Cousin-in-law",
-    "Cousin-in-law",
-    "Cousin-in-law",
-  ],
-  "spouse,mother,mother,child,child": [
-    "Cousin-in-law",
-    "Cousin-in-law",
-    "Cousin-in-law",
-  ],
-
-  // ==========================================
-  // GREAT-UNCLE / GREAT-AUNT (grandparent's sibling)
-  // ==========================================
-  "father,father,father,child": [
-    "Great-uncle",
-    "Great-aunt",
-    "Great-uncle/aunt",
-  ],
-  "father,father,mother,child": [
-    "Great-uncle",
-    "Great-aunt",
-    "Great-uncle/aunt",
-  ],
-  "father,mother,father,child": [
-    "Great-uncle",
-    "Great-aunt",
-    "Great-uncle/aunt",
-  ],
-  "father,mother,mother,child": [
-    "Great-uncle",
-    "Great-aunt",
-    "Great-uncle/aunt",
-  ],
-  "mother,father,father,child": [
-    "Great-uncle",
-    "Great-aunt",
-    "Great-uncle/aunt",
-  ],
-  "mother,father,mother,child": [
-    "Great-uncle",
-    "Great-aunt",
-    "Great-uncle/aunt",
-  ],
-  "mother,mother,father,child": [
-    "Great-uncle",
-    "Great-aunt",
-    "Great-uncle/aunt",
-  ],
-  "mother,mother,mother,child": [
-    "Great-uncle",
-    "Great-aunt",
-    "Great-uncle/aunt",
-  ],
-
-  // ==========================================
-  // GREAT-NEPHEW / GREAT-NIECE (sibling's grandchild)
-  // ==========================================
-  "father,child,child,child": [
-    "Great-nephew",
-    "Great-niece",
-    "Great-nephew/niece",
-  ],
-  "mother,child,child,child": [
-    "Great-nephew",
-    "Great-niece",
-    "Great-nephew/niece",
-  ],
-
-  // ==========================================
-  // SECOND COUSIN (parent's cousin's child)
-  // ==========================================
-  "father,father,father,child,child,child": [
-    "Second Cousin",
-    "Second Cousin",
-    "Second Cousin",
-  ],
-  "father,father,mother,child,child,child": [
-    "Second Cousin",
-    "Second Cousin",
-    "Second Cousin",
-  ],
-  "father,mother,father,child,child,child": [
-    "Second Cousin",
-    "Second Cousin",
-    "Second Cousin",
-  ],
-  "father,mother,mother,child,child,child": [
-    "Second Cousin",
-    "Second Cousin",
-    "Second Cousin",
-  ],
-  "mother,father,father,child,child,child": [
-    "Second Cousin",
-    "Second Cousin",
-    "Second Cousin",
-  ],
-  "mother,father,mother,child,child,child": [
-    "Second Cousin",
-    "Second Cousin",
-    "Second Cousin",
-  ],
-  "mother,mother,father,child,child,child": [
-    "Second Cousin",
-    "Second Cousin",
-    "Second Cousin",
-  ],
-  "mother,mother,mother,child,child,child": [
-    "Second Cousin",
-    "Second Cousin",
-    "Second Cousin",
-  ],
-
-  // ==========================================
-  // STEP-RELATIONSHIPS (via parent's new spouse)
-  // ==========================================
-  // Step-parent (parent's spouse who isn't your other parent)
-  "father,spouse": ["Step-father", "Step-mother", "Step-parent"],
-  "mother,spouse": ["Step-father", "Step-mother", "Step-parent"],
-
-  // Step-child (spouse's child from another relationship)
-  "spouse,child": ["Step-son", "Step-daughter", "Step-child"],
-
-  // Step-sibling (parent's spouse's child)
-  "father,spouse,child": ["Step-brother", "Step-sister", "Step-sibling"],
-  "mother,spouse,child": ["Step-brother", "Step-sister", "Step-sibling"],
-
-  // ==========================================
-  // CO-IN-LAWS (child's spouse's parents)
-  // ==========================================
-  "child,spouse,father": ["Co-father-in-law", "Co-father-in-law", "Co-parent-in-law"],
-  "child,spouse,mother": ["Co-mother-in-law", "Co-mother-in-law", "Co-parent-in-law"],
-
-  // ==========================================
-  // GREAT-GREAT-GRANDPARENTS
-  // ==========================================
-  "father,father,father,father": [
-    "Great-great-grandfather",
-    "Great-great-grandfather",
-    "Great-great-grandparent",
-  ],
-  "father,father,father,mother": [
-    "Great-great-grandmother",
-    "Great-great-grandmother",
-    "Great-great-grandparent",
-  ],
-  "mother,mother,mother,mother": [
-    "Great-great-grandmother",
-    "Great-great-grandmother",
-    "Great-great-grandparent",
-  ],
-  "mother,mother,mother,father": [
-    "Great-great-grandfather",
-    "Great-great-grandfather",
-    "Great-great-grandparent",
-  ],
-
-  // ==========================================
-  // GREAT-GREAT-GRANDCHILDREN
-  // ==========================================
-  "child,child,child,child": [
-    "Great-great-grandson",
-    "Great-great-granddaughter",
-    "Great-great-grandchild",
-  ],
-};
+  return { label: baseLabel, type, generationGap: up - down, sentence };
+}
 
 // ============================================================================
 // BFS ALGORITHM
@@ -471,6 +136,7 @@ const relationshipMap: Record<string, [string, string, string]> = {
 interface BFSQueueItem {
   memberId: number;
   path: RelationshipPath;
+  pathMembers: FamilyMember[];
 }
 
 /**
@@ -482,28 +148,27 @@ export function findRelationship(
   personBId: number,
   members: FamilyMember[]
 ): RelationshipResult | null {
-  // Validate inputs
   const personA = members.find((m) => m.id === personAId);
   const personB = members.find((m) => m.id === personBId);
   if (!personA || !personB) return null;
 
-  // Self-check
   if (personAId === personBId) {
     return {
       relationship: "Self",
       path: [],
+      pathMembers: [personA],
       sentence: `${personB.firstName} ${personB.lastName} is you`,
       targetGender: personB.gender || "unknown",
+      generationGap: 0,
+      relationshipType: "self",
     };
   }
 
-  // Build lookup map
   const memberMap = new Map<number, FamilyMember>();
   members.forEach((m) => memberMap.set(m.id, m));
 
-  // BFS
   const visited = new Set<number>();
-  const queue: BFSQueueItem[] = [{ memberId: personAId, path: [] }];
+  const queue: BFSQueueItem[] = [{ memberId: personAId, path: [], pathMembers: [personA] }];
   visited.add(personAId);
 
   while (queue.length > 0) {
@@ -511,27 +176,16 @@ export function findRelationship(
     const currentMember = memberMap.get(current.memberId);
     if (!currentMember) continue;
 
-    // Get all neighbors with their step type
     const neighbors: { id: number; step: RelationshipStep }[] = [];
 
-    if (currentMember.fatherId) {
-      neighbors.push({ id: currentMember.fatherId, step: "father" });
-    }
-    if (currentMember.motherId) {
-      neighbors.push({ id: currentMember.motherId, step: "mother" });
-    }
-    if (currentMember.spouseId) {
-      neighbors.push({ id: currentMember.spouseId, step: "spouse" });
-    }
+    if (currentMember.fatherId) neighbors.push({ id: currentMember.fatherId, step: "father" });
+    if (currentMember.motherId) neighbors.push({ id: currentMember.motherId, step: "mother" });
+    if (currentMember.spouseId) neighbors.push({ id: currentMember.spouseId, step: "spouse" });
 
-    // Find children AND reverse spouse links
     members.forEach((m) => {
-      // Children: members who have this person as father or mother
       if (m.fatherId === currentMember.id || m.motherId === currentMember.id) {
         neighbors.push({ id: m.id, step: "child" });
       }
-      // Reverse spouse: someone whose spouseId points to this member
-      // (handles cases where the spouse link is only stored on one side)
       if (m.spouseId === currentMember.id && m.id !== currentMember.spouseId) {
         neighbors.push({ id: m.id, step: "spouse" });
       }
@@ -541,40 +195,30 @@ export function findRelationship(
       if (visited.has(neighbor.id)) continue;
 
       const newPath: RelationshipPath = [...current.path, neighbor.step];
+      const neighborMember = memberMap.get(neighbor.id)!;
+      const newPathMembers = [...current.pathMembers, neighborMember];
 
-      // Found the target
       if (neighbor.id === personBId) {
-        const pathKey = newPath.join(",");
-        const targetMember = memberMap.get(personBId)!;
-        const targetGender = targetMember.gender || "unknown";
-
-        let relationship: string;
-        const mapping = relationshipMap[pathKey];
-        if (mapping) {
-          if (targetGender === "male") relationship = mapping[0];
-          else if (targetGender === "female") relationship = mapping[1];
-          else relationship = mapping[2];
-        } else {
-          // Fallback for unmapped relationships
-          relationship = `Relative (${newPath.length} steps)`;
-        }
-
-        const sentence = `${targetMember.firstName} ${targetMember.lastName} is your ${relationship}`;
+        const targetGender = neighborMember.gender || "unknown";
+        const result = computeDynamicRelationship(newPath, targetGender);
 
         return {
-          relationship,
+          relationship: result.label,
           path: newPath,
-          sentence,
+          pathMembers: newPathMembers,
+          sentence: `${neighborMember.firstName} ${neighborMember.lastName} ${result.sentence}`,
           targetGender,
+          generationGap: Math.abs(result.generationGap), // Use absolute for easy display, or let UI handle it
+          relationshipType: result.type,
         };
       }
 
       visited.add(neighbor.id);
-      queue.push({ memberId: neighbor.id, path: newPath });
+      queue.push({ memberId: neighbor.id, path: newPath, pathMembers: newPathMembers });
     }
   }
 
-  return null; // No relationship found
+  return null;
 }
 
 // ============================================================================
