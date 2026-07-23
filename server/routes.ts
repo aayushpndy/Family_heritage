@@ -223,9 +223,9 @@ export async function registerRoutes(
       const input = api.members.create.input.parse(req.body);
       const member = await storage.createMember(req.session.userId, input);
 
-      // Bidirectional spouse: if this member has a spouse, update the spouse to point back
+      // Bidirectional spouse: if this member has a spouse, update the spouse within the same user scope.
       if (member.spouseId) {
-        await storage.setSpouseId(member.spouseId, member.id);
+        await storage.setSpouseId(member.spouseId, member.id, req.session.userId);
       }
 
       res.status(201).json(member);
@@ -263,11 +263,11 @@ export async function registerRoutes(
       if (oldSpouseId !== newSpouseId) {
         // Clear old spouse's link back to this member
         if (oldSpouseId) {
-          await storage.setSpouseId(oldSpouseId, null);
+          await storage.setSpouseId(oldSpouseId, null, req.session.userId);
         }
         // Set new spouse's link to point to this member
         if (newSpouseId) {
-          await storage.setSpouseId(newSpouseId, memberId);
+          await storage.setSpouseId(newSpouseId, memberId, req.session.userId);
         }
       }
 

@@ -1,5 +1,14 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { api } from "@shared/routes";
+import { QueryClient, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
+
+function invalidateMemberQueries(queryClient: QueryClient) {
+  queryClient.invalidateQueries({
+    predicate: (query) =>
+      Array.isArray(query.queryKey) &&
+      (query.queryKey[0] === api.members.list.path || query.queryKey[0] === api.members.get.path),
+  });
+}
 
 export interface AuthUser {
   id: number;
@@ -38,6 +47,7 @@ export function useAuth() {
     },
     onSuccess: (user) => {
       queryClient.setQueryData(["/api/auth/me"], user);
+      invalidateMemberQueries(queryClient);
       toast({ title: "Welcome back!", description: `Logged in as ${user.email}` });
     },
     onError: () => {
@@ -63,6 +73,7 @@ export function useAuth() {
     },
     onSuccess: (user) => {
       queryClient.setQueryData(["/api/auth/me"], user);
+      invalidateMemberQueries(queryClient);
       toast({ title: "Account created!", description: `Welcome ${user.email}` });
     },
     onError: (error: Error) => {
@@ -77,6 +88,7 @@ export function useAuth() {
     },
     onSuccess: () => {
       queryClient.setQueryData(["/api/auth/me"], null);
+      invalidateMemberQueries(queryClient);
       toast({ title: "Logged out", description: "See you soon!" });
     },
   });

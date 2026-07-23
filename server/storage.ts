@@ -113,12 +113,13 @@ export class DatabaseStorage implements IStorage {
 
   /**
    * Internal helper: set a member's spouseId directly (used for bidirectional spouse sync).
+   * This is scoped to the authenticated user's own family members.
    */
-  async setSpouseId(memberId: number, spouseId: number | null): Promise<void> {
+  async setSpouseId(memberId: number, spouseId: number | null, userId: number): Promise<void> {
     await db
       .update(familyMembers)
       .set({ spouseId })
-      .where(eq(familyMembers.id, memberId));
+      .where(and(eq(familyMembers.id, memberId), eq(familyMembers.userId, userId)));
   }
 }
 

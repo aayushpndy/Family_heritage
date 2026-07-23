@@ -1,11 +1,27 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, buildUrl, type CreateMemberRequest, type UpdateMemberRequest } from "@shared/routes";
+import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
+
+const membersListQueryKey = (userId: number | null) => [api.members.list.path, userId] as const;
+const memberQueryKey = (userId: number | null, id: number | null) => [api.members.get.path, userId, id] as const;
+
+const invalidateMemberQueries = (queryClient: ReturnType<typeof useQueryClient>) => {
+  queryClient.invalidateQueries({
+    predicate: (query) =>
+      Array.isArray(query.queryKey) &&
+      [api.members.list.path, api.members.get.path].includes(query.queryKey[0] as string),
+  });
+};
 
 // Fetch all members
 export function useFamilyMembers() {
+  const { user, isLoading: isAuthLoading } = useAuth();
+  const userId = user?.id ?? null;
+
   return useQuery({
-    queryKey: [api.members.list.path],
+    queryKey: membersListQueryKey(userId),
+    enabled: !!userId && !isAuthLoading,
     queryFn: async () => {
       const res = await fetch(api.members.list.path, { credentials: "include" });
       if (!res.ok) throw new Error("Failed to fetch family members");
@@ -16,9 +32,12 @@ export function useFamilyMembers() {
 
 // Fetch single member
 export function useFamilyMember(id: number | null) {
+  const { user, isLoading: isAuthLoading } = useAuth();
+  const userId = user?.id ?? null;
+
   return useQuery({
-    queryKey: [api.members.get.path, id],
-    enabled: !!id,
+    queryKey: memberQueryKey(userId, id),
+    enabled: !!id && !!userId && !isAuthLoading,
     queryFn: async () => {
       if (!id) return null;
       const url = buildUrl(api.members.get.path, { id });
@@ -40,9 +59,9 @@ export function useCreateFamilyMember() {
         method: api.members.create.method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
-         credentials: "include",
+        credentials: "include",
       });
-      
+
       if (!res.ok) {
         const error = await res.json();
         throw new Error(error.message || "Failed to create member");
@@ -50,7 +69,7 @@ export function useCreateFamilyMember() {
       return api.members.create.responses[201].parse(await res.json());
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [api.members.list.path] });
+      invalidateMemberQueries(queryClient);
       toast({
         title: "Member Added",
         description: "New family member has been successfully added to the tree.",
@@ -78,7 +97,7 @@ export function useUpdateFamilyMember() {
         method: api.members.update.method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
-         credentials: "include",
+        credentials: "include",
       });
 
       if (!res.ok) {
@@ -88,7 +107,7 @@ export function useUpdateFamilyMember() {
       return api.members.update.responses[200].parse(await res.json());
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [api.members.list.path] });
+      invalidateMemberQueries(queryClient);
       toast({
         title: "Member Updated",
         description: "Family member details have been saved.",
@@ -113,13 +132,13 @@ export function useDeleteFamilyMember() {
     mutationFn: async (id: number) => {
       const url = buildUrl(api.members.delete.path, { id });
       const res = await fetch(url, { method: api.members.delete.method, credentials: "include" });
-      
+
       if (!res.ok) {
         throw new Error("Failed to delete member");
       }
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: [api.members.list.path] });
+      invalidateMemberQueries(queryClient);
       toast({
         title: "Member Removed",
         description: "The family member has been removed from the tree.",
