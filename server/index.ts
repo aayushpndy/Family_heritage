@@ -95,7 +95,7 @@ httpServer.listen(
   {
     port,
     // 2. Changed "0.0.0.0" to "127.0.0.1" for better Windows compatibility
-    host: "127.0.0.1", 
+    host, 
     // 3. REMOVE "reusePort: true" (This is likely the main cause of ENOTSUP)
   },
   () => {
