@@ -35,8 +35,8 @@ A modern web application for creating, managing, and preserving your family heri
 - TypeScript
 
 ### Database
-- PostgreSQL
-- Drizzle ORM
+- NeonDB
+  
 
 ### Authentication
 - Session-based Authentication
