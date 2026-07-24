@@ -86,6 +86,10 @@ app.use((req, res, next) => {
   // It is the only port that is not firewalled.
  // 1. Changed 5000 to 5001
 const port = parseInt(process.env.PORT || "5001", 10); 
+const host =
+  process.env.NODE_ENV === "production"
+    ? "0.0.0.0"
+    : "127.0.0.1";
 
 httpServer.listen(
   {
